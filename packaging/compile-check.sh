@@ -94,9 +94,10 @@ openocd)
 	for cfg in board/netv2-rpi.cfg board/netv2-rpi-rp1pio.cfg \
 			board/netv2-rpi-bcm2835gpio.cfg board/netv2-rpi-linuxgpiod.cfg \
 			board/netv2-rpi-spiflash.cfg interface/raspberrypi-rp1-pio.cfg \
-			fpga/xilinx-dna.cfg fpga/lattice-ecp5-traceid.cfg; do
+			fpga/lattice-ecp5-traceid.cfg; do
 		[ -f "$src/tcl/$cfg" ] || fail "tcl/$cfg missing"
 	done
+	# xilinx-dna.cfg is upstream's; master has moved it and finds it by the old name.
 	for cfg in fpga/xilinx-dna.cfg fpga/lattice-ecp5-traceid.cfg; do
 		"$bin" -s "$src/tcl" -c "source [find $cfg]" -c shutdown > "$src/tclcheck.txt" 2>&1 \
 			|| { cat "$src/tclcheck.txt"; fail "tcl/$cfg does not parse"; }

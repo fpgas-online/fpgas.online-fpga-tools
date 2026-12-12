@@ -54,3 +54,9 @@ override_dh_auto_install:
 # an old librp1jtag0 (the rp1-jtag API is pre-1.0 and has no symbols file).
 override_dh_makeshlibs:
 	dh_makeshlibs -V 'librp1jtag0 (>= $(DEB_VERSION))'
+
+# PIOLib's inline functions read struct pio_chip from inside librp1jtag, and
+# that struct has changed under the same library name (raspberrypi/utils
+# ce8682ec), so libpio0 must be at least the one built against.
+override_dh_gencontrol:
+	dh_gencontrol -- "-Vlibpio:Depends=libpio0 (>= $$(dpkg-query -W -f='$${Version}' libpio-dev))"

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Tim Ansell <me@mith.ro>
 Date: Tue, 22 Sep 2026 12:38:39 +0930
-Subject: [PATCH 4/4] tcl/fpga: read a Lattice ECP5 TraceID
+Subject: [PATCH] tcl/fpga: read a Lattice ECP5 TraceID
 
 fpga/xilinx-dna.cfg reads the Device DNA a Xilinx part carries; an ECP5
 has a 64-bit TraceID in the same role, read with the public UIDCODE_PUB
