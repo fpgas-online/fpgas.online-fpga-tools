@@ -348,8 +348,8 @@ programme (per-suite, per-repo signed Pages via `mithro/apt-repo-action`).
 ### Static binaries (`static.yml`)
 
 Matrix: tool × track × arch {arm64 (native `alpine`), armv7
-(`arm32v7/alpine`), armv6 (`arm32v6/alpine`)} = 12 jobs, on `ubuntu-24.04-arm`
-with QEMU for arm32. Same fetch/apply as above, then the rp1-jtag recipe:
+(`arm32v7/alpine`), armv6 (`arm32v6/alpine`)} = 12 jobs, on `ubuntu-24.04-arm`,
+with QEMU for arm32 where the runner's CPU cannot run it. Same fetch/apply as above, then the rp1-jtag recipe:
 static libftdi1, libusb, eudev, hidapi, zlib; libgpiod built from source
 (v2.x on arm64, v1.6.x on arm32 for old-kernel chardev ABI); piolib and
 librp1jtag static; for OpenOCD additionally the bundled jimtcl submodule
