@@ -62,10 +62,11 @@ openocd)
 	;;
 esac
 # The rp1pio driver must reach librp1jtag through the shared library the
-# package depends on, not a copy linked in.
-libs=$(ldd "$bin")
-echo "$libs"
-echo "$libs" | grep -q 'librp1jtag\.so\.0 => /' \
+# package depends on, not a copy linked in. The program ran above, so every
+# library it asks for was found, and one with a copy linked in does not
+# contain the shared library's name. No ldd: it crashed on a runner that
+# emulates 32-bit ARM (#28). readelf would need binutils in the container.
+grep -q 'librp1jtag\.so\.0' "$bin" \
 	|| { echo "install-test: $bin does not load the shared librp1jtag.so.0" >&2; exit 1; }
 dpkg-query -W -f '${Depends}\n' "$pkg" | grep -q 'librp1jtag0 (>= ' \
 	|| { echo "install-test: $pkg does not depend on librp1jtag0" >&2; exit 1; }

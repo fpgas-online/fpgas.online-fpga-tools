@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Tim Ansell <me@mith.ro>
 Date: Tue, 22 Sep 2026 11:47:30 +0930
-Subject: [PATCH 2/4] jtag/drivers: add rp1_pio_jtag, an adapter for the
- Raspberry Pi 5 RP1 PIO
+Subject: [PATCH] jtag/drivers: add rp1_pio_jtag, an adapter for the Raspberry
+ Pi 5 RP1 PIO
 
 On a Raspberry Pi 5 the 40-pin header GPIOs are behind the RP1
 southbridge on PCIe, so linuxgpiod pays a PCIe round trip per edge:
@@ -26,11 +26,11 @@ Includes interface/raspberrypi-rp1-pio.cfg and the manual entry.
  configure.ac                          |  10 +
  doc/openocd.texi                      |  28 ++
  src/jtag/drivers/Makefile.am          |   8 +
- src/jtag/drivers/rp1_pio_jtag.c       | 604 ++++++++++++++++++++++++++
+ src/jtag/drivers/rp1_pio_jtag.c       | 597 ++++++++++++++++++++++++++
  src/jtag/interface.h                  |   1 +
  src/jtag/interfaces.c                 |   3 +
  tcl/interface/raspberrypi-rp1-pio.cfg |  20 +
- 7 files changed, 674 insertions(+)
+ 7 files changed, 667 insertions(+)
  create mode 100644 src/jtag/drivers/rp1_pio_jtag.c
  create mode 100644 tcl/interface/raspberrypi-rp1-pio.cfg
 
@@ -91,7 +91,7 @@ index defdf61..9568009 100644
  	SYSFSGPIO_ADAPTER,
  	REMOTE_BITBANG_ADAPTER,
 diff --git a/doc/openocd.texi b/doc/openocd.texi
-index d8913f6..d918ad7 100644
+index 279d483..2b4b73b 100644
 --- a/doc/openocd.texi
 +++ b/doc/openocd.texi
 @@ -628,6 +628,10 @@ emulation model of target hardware.
@@ -105,7 +105,7 @@ index d8913f6..d918ad7 100644
  @item @b{sysfsgpio}
  @* A bitbang JTAG driver using Linux legacy sysfs GPIO.
  This is deprecated from Linux v5.3; prefer using @b{linuxgpiod}.
-@@ -3655,6 +3659,30 @@ command but the underlying hardware may not be able to support them.
+@@ -3751,6 +3755,30 @@ command but the underlying hardware may not be able to support them.
  See @file{interface/dln-2-gpiod.cfg} for a sample configuration file.
  @end deffn
  
@@ -137,7 +137,7 @@ index d8913f6..d918ad7 100644
  @deffn {Interface Driver} {sysfsgpio}
  Linux legacy userspace access to GPIO through sysfs is deprecated from Linux kernel version v5.3.
 diff --git a/src/jtag/drivers/Makefile.am b/src/jtag/drivers/Makefile.am
-index d259733..26322a2 100644
+index 2b5e5bb..6e055a8 100644
 --- a/src/jtag/drivers/Makefile.am
 +++ b/src/jtag/drivers/Makefile.am
 @@ -38,6 +38,11 @@ if USE_LIBGPIOD
@@ -164,10 +164,10 @@ index d259733..26322a2 100644
  endif
 diff --git a/src/jtag/drivers/rp1_pio_jtag.c b/src/jtag/drivers/rp1_pio_jtag.c
 new file mode 100644
-index 0000000..d316cc7
+index 0000000..fc34430
 --- /dev/null
 +++ b/src/jtag/drivers/rp1_pio_jtag.c
-@@ -0,0 +1,604 @@
+@@ -0,0 +1,597 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * rp1_pio_jtag.c - OpenOCD adapter driver for RP1 PIO JTAG
@@ -207,7 +207,7 @@ index 0000000..d316cc7
 +/* ---- State ---- */
 +
 +static rp1_jtag_t *rp1_dev;
-+static int speed_khz;
++static unsigned int speed_khz;
 +
 +static int tck_gpio = -1;
 +static int tms_gpio = -1;
@@ -592,30 +592,24 @@ index 0000000..d316cc7
 +
 +/* ---- Speed ---- */
 +
-+static int rp1_pio_jtag_khz(int khz, int *jtag_speed)
++static int rp1_pio_jtag_convert_speed(unsigned int khz, unsigned int *set_khz)
 +{
 +	if (khz == 0) {
 +		LOG_ERROR("rp1_pio_jtag: RTCK not supported");
 +		return ERROR_FAIL;
 +	}
-+	*jtag_speed = khz;
++	*set_khz = khz;
 +	return ERROR_OK;
 +}
 +
-+static int rp1_pio_jtag_speed_div(int speed, int *khz)
++static int rp1_pio_jtag_set_speed(unsigned int khz)
 +{
-+	*khz = speed;
-+	return ERROR_OK;
-+}
-+
-+static int rp1_pio_jtag_speed(int speed)
-+{
-+	speed_khz = speed;
++	speed_khz = khz;
 +	if (rp1_dev) {
-+		int ret = rp1_jtag_set_freq(rp1_dev, speed * 1000);
++		int ret = rp1_jtag_set_freq(rp1_dev, khz * 1000);
 +		if (ret < 0) {
-+			LOG_ERROR("rp1_pio_jtag: failed to set freq %d kHz",
-+				  speed);
++			LOG_ERROR("rp1_pio_jtag: failed to set freq %u kHz",
++				  khz);
 +			return ERROR_FAIL;
 +		}
 +	}
@@ -655,7 +649,7 @@ index 0000000..d316cc7
 +
 +	if (speed_khz > 0) {
 +		rp1_jtag_set_freq(rp1_dev, speed_khz * 1000);
-+		LOG_INFO("rp1_pio_jtag: clock set to %d kHz", speed_khz);
++		LOG_INFO("rp1_pio_jtag: clock set to %u kHz", speed_khz);
 +	}
 +
 +	return ERROR_OK;
@@ -766,17 +760,16 @@ index 0000000..d316cc7
 +	.init = rp1_pio_jtag_init,
 +	.quit = rp1_pio_jtag_quit,
 +	.reset = rp1_pio_jtag_reset_handler,
-+	.speed = rp1_pio_jtag_speed,
-+	.khz = rp1_pio_jtag_khz,
-+	.speed_div = rp1_pio_jtag_speed_div,
++	.convert_speed = rp1_pio_jtag_convert_speed,
++	.set_speed = rp1_pio_jtag_set_speed,
 +
 +	.jtag_ops = &rp1_pio_jtag_interface,
 +};
 diff --git a/src/jtag/interface.h b/src/jtag/interface.h
-index e03de4e..3b5d07f 100644
+index d09b627..f3aeef6 100644
 --- a/src/jtag/interface.h
 +++ b/src/jtag/interface.h
-@@ -410,6 +410,7 @@ extern struct adapter_driver osbdm_adapter_driver;
+@@ -458,6 +458,7 @@ extern struct adapter_driver osbdm_adapter_driver;
  extern struct adapter_driver parport_adapter_driver;
  extern struct adapter_driver presto_adapter_driver;
  extern struct adapter_driver remote_bitbang_adapter_driver;

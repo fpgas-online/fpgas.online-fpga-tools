@@ -33,5 +33,5 @@ Description: Library for accessing Raspberry Pi 5 PIO hardware (development file
  A user-space API to the rp1-pio driver for the PIO hardware of the
  Raspberry Pi 5, cloning the Pico SDK PIO API.
  .
- This package contains the headers (under /usr/include/piolib) and the
- linker symlink needed to build against libpio0.
+ This package contains the headers (under /usr/include/piolib), the linker
+ symlink and the pkg-config file needed to build against libpio0.

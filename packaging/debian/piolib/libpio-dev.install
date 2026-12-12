@@ -1,2 +1,3 @@
 usr/include/piolib
 usr/lib/*/libpio.so
+usr/lib/*/pkgconfig/libpio.pc
