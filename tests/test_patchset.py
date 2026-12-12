@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from fpgatools import cli, patchset, pins
+from fpgatools import REPO, cli, patchset, pins
 from fpgatools.cli import FpgatoolsError
 
 from .conftest import commit_file, git, make_repo
@@ -177,6 +177,24 @@ def test_export_numbers_a_series(fx):
     assert names == ["0001-first-change.patch", "0002-second-change-with-punctuation.patch"]
     subjects = [patchset.patch_subject(p) for p in patchset.series(TOOL, "master")]
     assert subjects == ["first change", "second change: with punctuation!"]
+
+
+def _subjects(paths):
+    return [line for p in paths for line in p.read_text().splitlines() if line.startswith("Subject:")]
+
+
+def test_export_subjects_do_not_count_the_series(fx):
+    """`[PATCH 2/5]` would change every patch of the series whenever one is added (#22)."""
+    tree = patchset.fetch(TOOL, "master")
+    commit_file(tree, "a.txt", "a2\n", "patch 1")
+    commit_file(tree, "b.txt", "b2\n", "patch 2")
+    assert _subjects(patchset.export(TOOL, "master")) == ["Subject: [PATCH] patch 1", "Subject: [PATCH] patch 2"]
+
+
+def test_the_series_in_the_repository_do_not_count_themselves():
+    patches = sorted((REPO / "patches").glob("*/*/*.patch"))
+    assert patches
+    assert [s for s in _subjects(patches) if not s.startswith("Subject: [PATCH] ")] == []
 
 
 def test_export_requires_a_fetched_tree(fx):
