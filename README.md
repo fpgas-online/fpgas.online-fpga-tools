@@ -12,7 +12,7 @@ Releases), on two tracks:
 
 | Track | Upstream base | Debian packages |
 |---|---|---|
-| `stable` | latest upstream release tag (openFPGALoader: the fork's [`fpgas-online/v1.1.1`](https://github.com/mithro/openFPGALoader/tree/fpgas-online/v1.1.1)) | `openfpgaloader-fpgasonline`, `openocd-fpgasonline` |
+| `stable` | latest upstream release tag (openFPGALoader: the fork's [`fpgas-online/v1.2.0`](https://github.com/mithro/openFPGALoader/tree/fpgas-online/v1.2.0)) | `openfpgaloader-fpgasonline`, `openocd-fpgasonline` |
 | `master` | upstream default branch, pinned to a commit (openFPGALoader: the fork's [`fpgas-online/master`](https://github.com/mithro/openFPGALoader/tree/fpgas-online/master)) | `openfpgaloader-fpgasonline-git`, `openocd-fpgasonline-git` |
 
 The exact pins are in [`upstreams.toml`](upstreams.toml).
@@ -45,7 +45,7 @@ keep `linuxgpiod`; the `master` track has it everywhere.
 openFPGALoader: each feature is a branch of one to three patches on upstream
 master, kept rebased, with a backport on the latest release; the integration
 branches [`fpgas-online/master`](https://github.com/mithro/openFPGALoader/tree/fpgas-online/master) and
-[`fpgas-online/v1.1.1`](https://github.com/mithro/openFPGALoader/tree/fpgas-online/v1.1.1) merge them all, and their
+[`fpgas-online/v1.2.0`](https://github.com/mithro/openFPGALoader/tree/fpgas-online/v1.2.0) merge them all, and their
 README lists every feature with its branches. The build checks out the
 pinned integration commit as it is (`fpgatools apply openfpgaloader <track>`
 fetches it from the fork just before building); there is no openFPGALoader
