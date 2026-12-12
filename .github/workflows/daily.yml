@@ -8,7 +8,8 @@ name: Daily upstream bump
 #                 the auto/pin-candidate branch. When nothing moved, the
 #                 candidate is simply main's own commit, so the rest of the
 #                 run is still a full daily rebuild of what the fleet has.
-#   2. verify     the whole deb matrix (11 library + 44 tool jobs) and the
+#   2. verify     the whole deb matrix (11 library + 44 tool jobs), the iCE40
+#                 load model on both openFPGALoader tracks, and the
 #                 whole static matrix (12 jobs) against the candidate, through
 #                 build-debs.yml and build-static.yml. Those hold a read token
 #                 and have no publish job at all: a called workflow that asks

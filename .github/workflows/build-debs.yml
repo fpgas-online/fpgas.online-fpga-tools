@@ -39,6 +39,45 @@ permissions:
   contents: read
 
 jobs:
+  # packaging/compile-check.sh of both openFPGALoader tracks: every backend is
+  # built in, and the iCE40 slave load passes against its models
+  # (packaging/tests/), which the package builds do not run. Here rather than
+  # in deb.yml, so that daily.yml runs it on its candidate pins as well.
+  compile-check:
+    name: compile-check (openfpgaloader/${{ matrix.track }})
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        track: [stable, master]
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0 # the version needs the history and the vX.Y tags
+
+      - name: Fetch the pinned source
+        id: source
+        env:
+          TRACK: ${{ matrix.track }}
+        run: |
+          set -eu
+          python3 -m fpgatools apply openfpgaloader "$TRACK"
+          echo "version=$(python3 -m fpgatools version --tool-string openfpgaloader "$TRACK")" >> "$GITHUB_OUTPUT"
+
+      - name: Build and check
+        env:
+          TRACK: ${{ matrix.track }}
+          VERSION: ${{ steps.source.outputs.version }}
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work -e TRACK -e VERSION debian:trixie sh -ec '
+            apt-get update -q
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+              build-essential cmake pkg-config libftdi1-dev libusb-1.0-0-dev libhidapi-dev \
+              libudev-dev libgpiod-dev zlib1g-dev
+            packaging/compile-check.sh openfpgaloader "build/src/openfpgaloader-$TRACK" "$VERSION"'
+
   # The shared libraries, once per suite and architecture: every tool build
   # of that suite/arch builds against these exact packages, and they are
   # published once.
