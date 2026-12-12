@@ -28,9 +28,9 @@ url = "https://github.com/mithro/openFPGALoader.git"
 upstream = "https://github.com/trabucayre/openFPGALoader.git"
 
 [openfpgaloader.stable]
-ref = "fpgas-online/v1.1.1"
-commit = "97c94b622e4c656ca5f2324f527f9b90a3f10db7"
-describe = "v1.1.1"
+ref = "fpgas-online/v1.2.0"
+commit = "51ff1a1740a0fa715de647c6b38e4ac64a30c9b8"
+describe = "v1.2.0"
 
 [openfpgaloader.master]
 ref = "fpgas-online/master"
