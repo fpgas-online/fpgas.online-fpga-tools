@@ -66,7 +66,7 @@ describe = "v0.0-107-g6f50b13"
 # proper does not package it; Raspberry Pi's archive does (libpio0 and
 # libpio-dev, source raspi-utils, on bookworm and trixie), and the Debian
 # packages use that. This pin is built into the static release binaries, and
-# into our own libpio0 for the one suite Raspberry Pi's archive lacks (sid).
+# into our own libpio0 for the suites Raspberry Pi's archive lacks (forky, sid).
 # Only the piolib/ subdirectory is built.
 [piolib]
 url = "https://github.com/raspberrypi/utils.git"

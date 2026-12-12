@@ -39,8 +39,8 @@ permissions:
   contents: read
 
 jobs:
-  # packaging/compile-check.sh of both openFPGALoader tracks: every backend is
-  # built in, and the iCE40 slave load passes against its models
+  # packaging/compile-check.sh of both openFPGALoader tracks: what we add is
+  # built in (but for rp1pio), and the iCE40 slave load passes against its models
   # (packaging/tests/), which the package builds do not run. Here rather than
   # in deb.yml, so that daily.yml runs it on its candidate pins as well.
   compile-check:
