@@ -47,9 +47,9 @@ commit = "9ea7f3d647c8ecf6b0f1424002dfc3f4504a162c"
 
 [openocd.master]
 ref = "master"
-commit = "bb5a52da599c3dac61ddc51d2fa8c1166ee795d0"
-describe = "v0.12.0-1757-gbb5a52da"
-date = "2026-10-16"
+commit = "ff85231eaa1101bcb49015c86495cb5b0984f5b4"
+describe = "v0.12.0-1889-gff85231e"
+date = "2026-12-11"
 
 # librp1jtag: the RP1 PIO JTAG library both tools' rp1pio drivers call.
 # Packaged here as the shared librp1jtag0 / librp1jtag-dev the Debian tool
@@ -71,6 +71,6 @@ describe = "v0.0-107-g6f50b13"
 [piolib]
 url = "https://github.com/raspberrypi/utils.git"
 ref = "master"
-commit = "b57c48e97f7f43d95d86334798650cfda1ebc8a1"
-date = "2026-10-16"
+commit = "f35f8bb97d39ed91d1f8adf5a2d5ab1ed50ecd3c"
+date = "2026-12-11"
 subdir = "piolib"
