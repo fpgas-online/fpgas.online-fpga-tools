@@ -326,7 +326,7 @@ binfmt, as rp1-jtag does). Steps inside the container:
 5. Assert the result: `openFPGALoader --list-cables` names `rp1pio`,
    `libgpiod`, `tt_micropython`; `openocd -c 'adapter driver rp1_pio_jtag' -c shutdown`
    does not say "invalid"; `--Version` / `-v` contains `fpgasonline`; the
-   installed binary loads `librp1jtag.so.0` (ldd) and the package depends on
+   installed binary names `librp1jtag.so.0` and the package depends on
    `librp1jtag0`.
 
 Configure flags: openFPGALoader `ENABLE_CABLE_ALL=ON ENABLE_VENDORS_ALL=ON
