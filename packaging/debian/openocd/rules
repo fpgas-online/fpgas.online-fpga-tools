@@ -24,7 +24,14 @@ LINUXGPIOD_FLAG := $(shell $(FPGATOOLS_REPO)/packaging/linuxgpiod-flag.sh $(CURD
 override_dh_autoreconf:
 	dh_autoreconf ./bootstrap -- nosubmodule
 
+# jimtcl's configure runs on a small Tcl interpreter, jimsh0, which it compiles
+# itself unless it finds one here. Without 64-bit file offsets, readdir in a
+# 32-bit program fails on ext4 with EOVERFLOW when the build machine emulates
+# 32-bit ARM; jimsh0 then saw an empty directory and the configure failed
+# (#28). Only 0.12.0's jimtcl on bookworm needs this: later jimtcl sets it, and
+# so do later suites.
 override_dh_auto_configure:
+	cc -D_FILE_OFFSET_BITS=64 -o jimtcl/jimsh0 jimtcl/autosetup/jimsh0.c
 	dh_auto_configure -- \
 		--enable-rp1-pio-jtag \
 		--enable-bcm2835gpio \
