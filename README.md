@@ -218,7 +218,8 @@ packaging/libpio.sh       which suites take libpio0 from Raspberry Pi's archive
 packaging/keys/           Raspberry Pi's archive keyring, for the build containers
 packaging/release.py      uploads static assets to the series release
 .github/workflows/        deb.yml, static.yml, daily.yml; the build matrices
-                          themselves are build-debs.yml and build-static.yml
+                          themselves are build-debs.yml and build-static.yml;
+                          rerun.yml reruns jobs that got an unsuitable machine
 .github/apt-packaging.toml  how this repository is packaged (apt-repo-action's
                           declaration: suites, architectures, exceptions)
 docs/superpowers/         design spec and implementation plan
@@ -293,6 +294,11 @@ assets change between about 05:25 and 05:50 UTC (the deb matrix takes about
 other day nothing is published unless someone merges a pull request. A
 fleet-wide read that must not see a tool change mid-way should avoid
 05:20–06:00 UTC.
+
+Not every GitHub arm64 machine can run 32-bit ARM programs. A job that needs
+one that can stops at its first step, and `rerun.yml` reruns the failed jobs
+if nothing else failed, at most until the eighth attempt. Such a run shows as
+failed until its rerun has passed, and opens no issue.
 
 A series marked ❌ in the issue needs a rebase in a build tree, as above.
 `uv run fpgatools bump --dry-run` reproduces the report locally.

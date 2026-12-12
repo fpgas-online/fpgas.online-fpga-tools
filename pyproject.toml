@@ -13,7 +13,11 @@ dependencies = []
 fpgatools = "fpgatools.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = [
+    "pytest>=8",
+    "pyyaml>=6.0.4",
+    "ruff>=0.6",
+]
 
 [build-system]
 requires = ["hatchling"]

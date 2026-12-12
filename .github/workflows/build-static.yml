@@ -37,6 +37,17 @@ jobs:
             image: arm32v6/alpine:3.21
             platform: linux/arm/v6
     steps:
+      # Not every one of these machines can (#28). The kernel refuses this
+      # personality on one that cannot. rerun.yml knows this step by its name.
+      - name: Check that this machine runs 32-bit ARM programs
+        if: matrix.arch != 'arm64'
+        run: |
+          lscpu
+          setarch linux32 true || {
+            echo "::error::This runner cannot run 32-bit ARM programs. rerun.yml reruns the job."
+            exit 1
+          }
+
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}

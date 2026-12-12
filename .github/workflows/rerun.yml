@@ -1,0 +1,35 @@
+name: Rerun on another machine
+
+# Not every ubuntu-24.04-arm machine can run 32-bit ARM programs (#28), and
+# which one a job gets is chance. When that is the only thing that failed a
+# run, this reruns its failed jobs until they have all had a machine that
+# can. Any other failure is left alone.
+#
+# It waits for each rerun itself: a rerun started with GITHUB_TOKEN may not
+# start this workflow again. It runs main's copy of the script, never a pull
+# request's.
+on:
+  workflow_run:
+    workflows: [Debian packages, Static binaries + GitHub Release, Daily upstream bump]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rerun-${{ github.event.workflow_run.id }}
+
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write # reruns the failed jobs
+    steps:
+      - uses: actions/checkout@v5
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: python3 .github/scripts/rerun_unsuitable.py rerun "$RUN"

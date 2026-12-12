@@ -13,8 +13,9 @@ name: Build Debian packages
 #
 # Suites and architectures are .github/apt-packaging.toml's: arm64 and armhf
 # for bookworm, trixie, forky and sid, and armhf (ARMv6) for the Raspbian
-# ones. Every job runs on an arm64 runner, which also runs 32-bit ARM code
-# natively. mithro/apt-repo-action's build-deb (with `build: false`) gives
+# ones. Every job runs on an arm64 runner. Most of those machines also run
+# 32-bit ARM code natively; an armhf job that gets another one stops at its
+# first step and is rerun (rerun.yml). mithro/apt-repo-action's build-deb (with `build: false`) gives
 # each job its image: debian:<suite>, or a Raspbian root file system it
 # bootstraps and caches. Its deb-version gives each package its version, in
 # the shared patch series form, from the upstream part fpgatools derives
@@ -61,6 +62,17 @@ jobs:
           - { suite: raspbian-trixie, arch: armhf }
           - { suite: raspbian-forky, arch: armhf }
     steps:
+      # Not every one of these machines can (#28). The kernel refuses this
+      # personality on one that cannot. rerun.yml knows this step by its name.
+      - name: Check that this machine runs 32-bit ARM programs
+        if: matrix.arch == 'armhf'
+        run: |
+          lscpu
+          setarch linux32 true || {
+            echo "::error::This runner cannot run 32-bit ARM programs. rerun.yml reruns the job."
+            exit 1
+          }
+
       - name: Check out
         uses: actions/checkout@v5
         with:
@@ -168,6 +180,17 @@ jobs:
           - { suite: raspbian-trixie, arch: armhf }
           - { suite: raspbian-forky, arch: armhf }
     steps:
+      # Not every one of these machines can (#28). The kernel refuses this
+      # personality on one that cannot. rerun.yml knows this step by its name.
+      - name: Check that this machine runs 32-bit ARM programs
+        if: matrix.target.arch == 'armhf'
+        run: |
+          lscpu
+          setarch linux32 true || {
+            echo "::error::This runner cannot run 32-bit ARM programs. rerun.yml reruns the job."
+            exit 1
+          }
+
       - name: Check out
         uses: actions/checkout@v5
         with:

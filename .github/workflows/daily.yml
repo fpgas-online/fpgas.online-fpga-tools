@@ -21,7 +21,9 @@ name: Daily upstream bump
 #                 published from a run of its own.
 #   4. report     on any failure, open (or update) one issue naming the
 #                 series or job that broke, so a red day is visible without
-#                 watching the Actions tab.
+#                 watching the Actions tab. A run that failed only because
+#                 some machines cannot run 32-bit ARM is not reported:
+#                 rerun.yml reruns it.
 #
 # Why dispatch in step 3 rather than let the push trigger the workflows: a
 # push made with GITHUB_TOKEN does not start workflow runs, by design, to
@@ -157,9 +159,25 @@ jobs:
     if: always() && github.ref == 'refs/heads/main' && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       issues: write
+      actions: read # what failed in this run
     steps:
+      # Not a red day yet: rerun.yml gives the failed jobs other machines,
+      # and this job runs again with them.
+      - uses: actions/checkout@v5
+      - name: Ask whether only the machines were at fault
+        id: machines
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          rerun=$(python3 .github/scripts/rerun_unsuitable.py check "$GITHUB_RUN_ID")
+          echo "rerun=$rerun" >> "$GITHUB_OUTPUT"
+
       - uses: actions/download-artifact@v4
+        if: steps.machines.outputs.rerun == 'false'
         with:
           name: bump-report
           path: report/
@@ -168,6 +186,7 @@ jobs:
       # One open issue at a time: a breakage that lasts a week is one thread,
       # not seven. The title is the key, since labels may not exist.
       - name: Open or update the issue
+        if: steps.machines.outputs.rerun == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
