@@ -2,7 +2,7 @@ name: Static binaries + GitHub Release
 
 # Static (musl) builds of both tools on both tracks for arm64, armv7 and
 # armv6, built in Alpine containers on an arm64 runner (the 32-bit ones under
-# the runner's binfmt emulation). On main the results are uploaded to the
+# QEMU if the runner's CPU cannot run 32-bit ARM programs). On main the results are uploaded to the
 # rolling release of the current vX.Y series with versioned filenames, plus
 # a latest.json index; pull requests only build.
 #
