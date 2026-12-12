@@ -26,11 +26,11 @@ Includes interface/raspberrypi-rp1-pio.cfg and the manual entry.
  configure.ac                          |  10 +
  doc/openocd.texi                      |  28 ++
  src/jtag/drivers/Makefile.am          |   8 +
- src/jtag/drivers/rp1_pio_jtag.c       | 598 ++++++++++++++++++++++++++
+ src/jtag/drivers/rp1_pio_jtag.c       | 597 ++++++++++++++++++++++++++
  src/jtag/interface.h                  |   1 +
  src/jtag/interfaces.c                 |   3 +
  tcl/interface/raspberrypi-rp1-pio.cfg |  20 +
- 7 files changed, 668 insertions(+)
+ 7 files changed, 667 insertions(+)
  create mode 100644 src/jtag/drivers/rp1_pio_jtag.c
  create mode 100644 tcl/interface/raspberrypi-rp1-pio.cfg
 
@@ -164,10 +164,10 @@ index 2b5e5bb..6e055a8 100644
  endif
 diff --git a/src/jtag/drivers/rp1_pio_jtag.c b/src/jtag/drivers/rp1_pio_jtag.c
 new file mode 100644
-index 0000000..76d3f60
+index 0000000..fc34430
 --- /dev/null
 +++ b/src/jtag/drivers/rp1_pio_jtag.c
-@@ -0,0 +1,598 @@
+@@ -0,0 +1,597 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * rp1_pio_jtag.c - OpenOCD adapter driver for RP1 PIO JTAG
@@ -762,7 +762,6 @@ index 0000000..76d3f60
 +	.reset = rp1_pio_jtag_reset_handler,
 +	.convert_speed = rp1_pio_jtag_convert_speed,
 +	.set_speed = rp1_pio_jtag_set_speed,
-+	.get_real_speed = adapter_copy_real_speed,
 +
 +	.jtag_ops = &rp1_pio_jtag_interface,
 +};
