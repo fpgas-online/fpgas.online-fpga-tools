@@ -205,6 +205,8 @@ def export(tool: str, track: str, *, pins: Pins | None = None) -> list[Path]:
             "format-patch",
             "--zero-commit",
             "--no-signature",
+            # [PATCH], not [PATCH n/m]: a patch added to the series changes no other file
+            "--no-numbered",
             "-o",
             str(d),
             f"{pin.commit}..HEAD",

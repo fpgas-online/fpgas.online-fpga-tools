@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Tim Ansell <me@mith.ro>
 Date: Tue, 22 Sep 2026 12:36:58 +0930
-Subject: [PATCH 3/4] tcl/board: Kosagi NeTV2 driven from a Raspberry Pi 40-pin
+Subject: [PATCH] tcl/board: Kosagi NeTV2 driven from a Raspberry Pi 40-pin
  header
 
 The NeTV2 (Artix-7 XC7A35T or XC7A100T) stacks on a Raspberry Pi and is

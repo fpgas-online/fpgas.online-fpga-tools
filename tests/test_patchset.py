@@ -180,7 +180,8 @@ def test_export_numbers_a_series(fx):
 
 
 def _subjects(paths):
-    return [line for p in paths for line in p.read_text().splitlines() if line.startswith("Subject:")]
+    lines = [line for p in paths for line in p.read_text().splitlines()]
+    return [line for line in lines if line.startswith("Subject:")]
 
 
 def test_export_subjects_do_not_count_the_series(fx):
@@ -188,7 +189,8 @@ def test_export_subjects_do_not_count_the_series(fx):
     tree = patchset.fetch(TOOL, "master")
     commit_file(tree, "a.txt", "a2\n", "patch 1")
     commit_file(tree, "b.txt", "b2\n", "patch 2")
-    assert _subjects(patchset.export(TOOL, "master")) == ["Subject: [PATCH] patch 1", "Subject: [PATCH] patch 2"]
+    exported = patchset.export(TOOL, "master")
+    assert _subjects(exported) == ["Subject: [PATCH] patch 1", "Subject: [PATCH] patch 2"]
 
 
 def test_the_series_in_the_repository_do_not_count_themselves():
