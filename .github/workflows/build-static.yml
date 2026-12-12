@@ -56,6 +56,20 @@ jobs:
           echo "version=$(uv run fpgatools version ${{ matrix.tool }} ${{ matrix.track }})" >> "$GITHUB_OUTPUT"
           echo "local=$(uv run fpgatools version ${{ matrix.tool }} ${{ matrix.track }} --tool-string)" >> "$GITHUB_OUTPUT"
 
+      # Some of GitHub's arm64 runners have a CPU that cannot run 32-bit ARM
+      # programs. The kernel refuses the linux32 personality on those, and the
+      # container would stop with "exec format error". Build under QEMU there,
+      # which is slower.
+      - name: Emulate 32-bit ARM if this runner cannot run it
+        if: matrix.arch != 'arm64'
+        run: |
+          if setarch linux32 true; then
+            echo "This runner runs 32-bit ARM programs itself."
+          else
+            echo "::notice::This runner cannot run 32-bit ARM programs; building under QEMU."
+            docker run --privileged --rm tonistiigi/binfmt --install arm
+          fi
+
       - name: Build in ${{ matrix.image }}
         env:
           VERSION: ${{ steps.ver.outputs.version }}
