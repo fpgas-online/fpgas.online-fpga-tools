@@ -1,0 +1,12 @@
+# USB devices openFPGALoader drives that upstream's 99-openfpgaloader.rules
+# has no line for. Installed by the fpgas.online openFPGALoader package next to
+# that file, which it ships unchanged; a line here gets the same group and mode
+# as the lines there, so a member of plugdev can open the device.
+
+ACTION!="add|change", GOTO="openfpgaloader_fpgasonline_rules_end"
+SUBSYSTEM!="usb|tty|hidraw", GOTO="openfpgaloader_fpgasonline_rules_end"
+
+# Fomu DFU bootloader (foboot), which `openFPGALoader -b fomu` loads through
+ATTRS{idVendor}=="1209", ATTRS{idProduct}=="5bf0", MODE="664", GROUP="plugdev", TAG+="uaccess"
+
+LABEL="openfpgaloader_fpgasonline_rules_end"

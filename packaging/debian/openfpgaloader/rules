@@ -32,6 +32,13 @@ override_dh_auto_install:
 	dh_auto_install
 	install -D -m 0644 99-openfpgaloader.rules \
 		debian/@PACKAGE@/usr/lib/udev/rules.d/99-openfpgaloader.rules
+	# Our own lines for devices upstream's file lacks (fpga-tools #33: the
+	# Fomu's DFU bootloader), in a file of our own; upstream's stays as it is.
+	install -D -m 0644 debian/99-openfpgaloader-fpgasonline.rules \
+		debian/@PACKAGE@/usr/lib/udev/rules.d/99-openfpgaloader-fpgasonline.rules
+	grep -q 'ATTRS{idVendor}=="1209", ATTRS{idProduct}=="5bf0"' \
+		debian/@PACKAGE@/usr/lib/udev/rules.d/99-openfpgaloader-fpgasonline.rules \
+		|| { echo "ERROR: no udev rule for the Fomu DFU bootloader 1209:5bf0" >&2; exit 1; }
 	# Every SPI-flash access on a JTAG-attached FPGA loads a bridge bitstream
 	# from /usr/share/openFPGALoader; a package without them cannot read a
 	# flash id, let alone --flash-info.

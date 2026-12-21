@@ -66,6 +66,30 @@ def test_render(tmp_path: Path, pins, tool, track, expect_pkg, expect_ver, expec
     assert "control.in" not in {p.name for p in debian.iterdir()}
 
 
+@pytest.mark.parametrize("track", ["stable", "master"])
+def test_openfpgaloader_ships_the_fomu_dfu_rule(tmp_path: Path, pins, track):
+    """fpga-tools #33: the pi user (plugdev) must be able to open the Fomu's
+    DFU bootloader, 1209:5bf0, which upstream's 99-openfpgaloader.rules lacks.
+    Our own rules file carries it, installed next to upstream's unchanged one,
+    with the same mode and group as upstream's lines."""
+    debian = debianize.render("openfpgaloader", track, pins, "0.0.post12", tmp_path,
+                              date_rfc2822=DATE)
+    ours = (debian / "99-openfpgaloader-fpgasonline.rules").read_text()
+    lines = [ln for ln in ours.splitlines() if ln and not ln.startswith("#")]
+    assert ('ATTRS{idVendor}=="1209", ATTRS{idProduct}=="5bf0", '
+            'MODE="664", GROUP="plugdev", TAG+="uaccess"') in lines
+    # Upstream's own guards, with a label of our own: every GOTO lands.
+    assert lines[0].startswith('ACTION!="add|change", GOTO="openfpgaloader_fpgasonline_rules_end"')
+    assert lines[-1] == 'LABEL="openfpgaloader_fpgasonline_rules_end"'
+    rules = (debian / "rules").read_text()
+    assert ("install -D -m 0644 debian/99-openfpgaloader-fpgasonline.rules \\\n"
+            "\t\tdebian/openfpgaloader-fpgasonline"
+            + ("-git" if track == "master" else "")
+            + "/usr/lib/udev/rules.d/99-openfpgaloader-fpgasonline.rules") in rules
+    # Upstream's file is still installed as it is, not replaced by ours.
+    assert "install -D -m 0644 99-openfpgaloader.rules \\" in rules
+
+
 def test_render_takes_the_shared_version(tmp_path: Path, pins):
     """CI passes the shared deb-version.py's version: fpgatools' own plus the
     suite and pull request suffixes. It goes into the changelog as it is; the

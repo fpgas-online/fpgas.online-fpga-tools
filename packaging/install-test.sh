@@ -54,6 +54,15 @@ openfpgaloader)
 	bin=$(command -v openFPGALoader)
 	openFPGALoader --Version
 	openFPGALoader --list-cables | grep -E 'rp1pio|libgpiod|tt_micropython'
+	# A member of plugdev (the Pis' pi user) must be able to open the Fomu's
+	# DFU bootloader, 1209:5bf0, which upstream's rules file lacks (#33).
+	rules=/usr/lib/udev/rules.d/99-openfpgaloader-fpgasonline.rules
+	dpkg -S "$rules" | grep -q "^$pkg:" \
+		|| { echo "install-test: $pkg does not ship $rules" >&2; exit 1; }
+	grep -q '^ATTRS{idVendor}=="1209", ATTRS{idProduct}=="5bf0", MODE="664", GROUP="plugdev"' "$rules" \
+		|| { echo "install-test: $rules has no plugdev rule for 1209:5bf0" >&2; exit 1; }
+	test -f /usr/lib/udev/rules.d/99-openfpgaloader.rules \
+		|| { echo "install-test: upstream's 99-openfpgaloader.rules is missing" >&2; exit 1; }
 	;;
 openocd)
 	bin=$(command -v openocd)
