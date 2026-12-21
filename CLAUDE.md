@@ -21,8 +21,8 @@ changing structure; `README.md` is the user-facing description.
   comes from Raspberry Pi's archive on bookworm/trixie and their Raspbian
   suites, from here elsewhere).
 - `.github/workflows/` — `deb.yml` (`Debian packages`: test, build-deb,
-  publish-apt, release), `static.yml`, `daily.yml` (the daily bump, full
-  rebuild and publish). The build matrices are `build-debs.yml` /
+  publish-apt, release), `static.yml`, `daily.yml` (the daily bump and
+  full rebuild; proposes moved pins as a pull request, never publishes). The build matrices are `build-debs.yml` /
   `build-static.yml`, reusable and read-only; publishing lives only in
   `deb.yml` / `static.yml`. Never give a reusable workflow a job that needs
   more than `contents: read`: `daily.yml` calls them, and a callee asking for

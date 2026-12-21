@@ -72,10 +72,12 @@ Goals:
 4. Static (musl) binaries for arm64, armv7 and armv6 uploaded to GitHub
    Releases, with the same version string as the debs.
 5. Versions that state both the upstream base and the fpgas.online patch level.
-6. Automation that notices upstream movement. Amended 2026-09-23: rather
-   than opening a pull request for a human, it bumps the pins daily, builds
-   everything against them and publishes only if all of it passed (see
-   "Upstream tracking").
+6. Automation that notices upstream movement. Amended 2026-09-23: it bumps
+   the pins daily and builds everything against them. Amended again
+   (fpgas.online-fpga-tools #35, pending Tim's answer; update this line with
+   his words and the date when this merges): when all of it passed it opens a
+   pull request rather than publishing, so a publish carries only what a
+   person merged (see "Upstream tracking").
 
 Non-goals:
 
@@ -113,7 +115,7 @@ fpgas.online-fpga-tools/
     build-static.yml            static matrix build (reusable, read-only token)
     debs.yml                    build-debs.yml, then publish to Pages (main only)
     static.yml                  build-static.yml, then upload to the series release (main only)
-    daily.yml                   daily pin bump, full verify, promote + publish
+    daily.yml                   daily pin bump, full verify, pin bump pull request
   docs/superpowers/specs/       this document
   build/                        (gitignored) upstream working trees
 ```
@@ -414,24 +416,31 @@ The day then goes:
    permissions when the run is created, before any `if:`: their publish jobs
    asked for `pages: write` / `contents: write` beyond this caller's
    `contents: read`, and every run ended in `startup_failure` with no jobs.
-3. **promote** — only on main, and only if every build passed and a pin moved: fast-forward
-   main to the candidate (refused, and the run goes red, if main moved
-   meanwhile), then `gh workflow run` `debs.yml` and `static.yml` on main.
-   Publishing therefore always comes from a run of main itself. The
-   dispatch is needed because a push made with `GITHUB_TOKEN` does not
-   start workflow runs.
+3. **propose** — only on main, and only if every build passed and a pin
+   moved: force-push the candidate to `auto/pin-bump` (a branch this workflow
+   alone owns) and open, or update, one pull request "upstreams: daily pin
+   bump" whose body is the bump report, with per-pin commit counts and
+   compare links, and a link to the verifying run. It merges through the
+   usual gate, and the merge runs `deb.yml` and `static.yml`, which publish.
+   The workflow never pushes main or dispatches a publish. Until #35 it did
+   (**promote**: fast-forward main, then `gh workflow run` the publishes).
+   That let a pin move reach the apt repository with no review. When
+   publishes then failed for an unrelated reason, the next publish carried
+   132 OpenOCD commits nobody had announced (#35). A pull request opened with
+   `GITHUB_TOKEN` starts no `pull_request` workflows; closing and reopening
+   it starts them.
 4. **report** — on main, any failure opens, or comments on, a single open issue
    titled "Daily upstream bump is red", carrying the bump report. The pins
    on main are untouched, so a red day publishes nothing.
 
-Cost: a bump day builds the matrix twice (verify, then main). That was the
-accepted trade for never publishing an unverified pin.
+Cost: a bump that is merged is built twice (verify, then main). That was
+the accepted trade for never publishing an unverified pin.
 
 mithro/rp1-jtag starts the same workflow with `workflow_dispatch` when its
 main moves (since rp1-jtag PR #23, 2026-09-24; the `repository_dispatch`
 trigger this repository briefly carried is gone), so a library change is
-built, verified and published the same day. A dispatch on any branch other
-than main verifies and stops: it neither promotes nor reports.
+built, verified and proposed the same day. A dispatch on any branch other
+than main verifies and stops: it neither proposes nor reports.
 
 ## 9. Tooling (`fpgatools`)
 
@@ -483,9 +492,10 @@ are unit-tested; git-touching code is exercised by CI's apply step.
    rp1-jtag's key). Pages is enabled (Actions-fed); the org's custom domain
    makes the apt URL `https://fpgas.online/fpgas.online-fpga-tools/<suite>/`.
 2. ~~Branch protection~~ DONE; the "include Git LFS objects in archives"
-   toggle is UI-only and still needs Tim. The org setting that lets Actions
-   open pull requests is no longer needed by anything here: `daily.yml`
-   pushes and dispatches rather than opening pull requests (2026-09-23).
+   toggle is UI-only and still needs Tim. `daily.yml` opens its pin bump
+   pull request with `GITHUB_TOKEN`, which needs the setting that lets
+   Actions open pull requests; on this repository it is on
+   (`can_approve_pull_request_reviews: true`, read on 22 Dec 2026).
 3. Follow-up PR in `fpgas.online-infra`: replace the `mithro.github.io/rp1-jtag`
    source and `*-rp1pio` packages with this repo's source and
    `openfpgaloader-fpgasonline` / `openocd-fpgasonline`. Not done here

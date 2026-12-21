@@ -266,7 +266,7 @@ docker run --rm -v "$PWD:/work" -w /work -e REPO=/work alpine:3.21 \
 
 ### Following upstream
 
-`daily.yml` runs every day at 05:23 UTC and needs nobody:
+`daily.yml` runs every day at 05:23 UTC. It proposes; a person publishes:
 
 1. `fpgatools bump` moves the `master` pins to the upstream heads, the
    `stable` pins to the newest release tag and the librp1jtag and PIOLib
@@ -277,30 +277,31 @@ docker run --rm -v "$PWD:/work" -w /work -e REPO=/work alpine:3.21 \
    rebuilt on it.
 2. The whole deb matrix and the whole static matrix build against those
    candidate pins, on a branch, publishing nothing.
-3. Only if every one of those builds passed and a pin actually moved does
-   main fast-forward to the candidate, which builds again and publishes.
+3. Only if every one of those builds passed and a pin actually moved, it
+   opens (or updates) one pull request, "upstreams: daily pin bump", from the
+   `auto/pin-bump` branch. Its body is the bump report: per pin, the commits
+   the move brings in and a compare link. It merges like any other pull
+   request, and the merge builds again and publishes.
 4. Any failure — a series that stopped applying, a build that broke — leaves
    the pins alone and opens (or updates) one issue naming what broke.
 
-So a `-git` package follows upstream master within a day, and a day when
+So a `-git` package can follow upstream master within a day of someone
+merging, nothing reaches the apt repository unreviewed, and a day when
 upstream breaks us is a red issue rather than a broken publish. When no pin
 moved the matrix still runs, which catches rot in the base images and
 toolchains rather than only upstream changes.
 
-**When things change.** On a day a pin moved, the packages and release
-assets change between about 05:25 and 05:50 UTC (the deb matrix takes about
-10 minutes and the static one about 4, and a bump day builds twice). On any
-other day nothing is published unless someone merges a pull request. A
-fleet-wide read that must not see a tool change mid-way should avoid
-05:20–06:00 UTC.
+**When things change.** Only when someone merges a pull request, the pin
+bump's included: the packages and release assets change about 15 minutes
+after the merge (the deb matrix takes about 10 minutes and the static one
+about 4).
 
 A series marked ❌ in the issue needs a rebase in a build tree, as above.
 `uv run fpgatools bump --dry-run` reproduces the report locally.
 
 mithro/rp1-jtag also starts the same run (`workflow_dispatch`) when its main
-moves, so a librp1jtag change is published the same day. The window above
-does not apply to those runs. Only a run on `main` promotes pins or opens the
-red-day issue; dispatching `daily.yml` on another branch builds and verifies
+moves, so a librp1jtag change reaches the pin bump pull request the same
+day. Only a run on `main` proposes pins or opens the red-day issue; dispatching `daily.yml` on another branch builds and verifies
 the candidate and stops there.
 
 ## Publishing
