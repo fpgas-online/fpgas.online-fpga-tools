@@ -1,7 +1,8 @@
 name: Daily upstream bump
 
 # Every day: resolve the upstream heads, build EVERYTHING against them, and
-# move the pins only if all of it passed.
+# propose the new pins in a pull request only if all of it passed. Nothing is
+# published until a person merges that pull request (#35).
 #
 #   1. candidate  `fpgatools bump` resolves the upstream heads (and the newest
 #                 release tag for the stable pins) and pushes the result to
@@ -15,25 +16,28 @@ name: Daily upstream bump
 #                 and have no publish job at all: a called workflow that asks
 #                 for more permissions than this caller grants fails the whole
 #                 run at startup, before any job or `if:` runs.
-#   3. promote    only when every build passed and a pin actually moved:
-#                 fast-forward main to the candidate commit, then dispatch
-#                 deb.yml and static.yml on main, which build again and
-#                 publish. The second build is deliberate: main is only ever
-#                 published from a run of its own.
+#   3. propose    only when every build passed and a pin actually moved: put
+#                 the candidate on the auto/pin-bump branch and open (or
+#                 update) one pull request, "upstreams: daily pin bump", whose
+#                 body is the bump report: per pin, the commits the move
+#                 brings in and a compare link. It merges like any other
+#                 pull request (review, checks, merge commit), and the merge
+#                 runs deb.yml and static.yml, which publish. This workflow
+#                 never pushes main and never dispatches a publish.
 #   4. report     on any failure, open (or update) one issue naming the
 #                 series or job that broke, so a red day is visible without
 #                 watching the Actions tab.
 #
-# Why dispatch in step 3 rather than let the push trigger the workflows: a
-# push made with GITHUB_TOKEN does not start workflow runs, by design, to
-# stop workflows triggering themselves. workflow_dispatch through the API is
-# the supported way back in.
+# The pull request is opened with GITHUB_TOKEN, so no pull_request workflows
+# start on it by themselves (GitHub's rule against workflows triggering
+# themselves); its body links this run, which built everything at its head.
+# A maintainer closing and reopening it starts the usual checks.
 #
 # mithro/rp1-jtag dispatches this workflow (workflow_dispatch) when its main
-# moves, so a librp1jtag change reaches the packages the same day instead of
+# moves, so a librp1jtag change reaches a pull request the same day instead of
 # at the next 05:23.
 #
-# Only a run on main promotes or reports; a dispatch on another branch (to
+# Only a run on main proposes or reports; a dispatch on another branch (to
 # test a change to this file) builds and verifies the candidate and stops.
 on:
   schedule:
@@ -50,6 +54,7 @@ concurrency:
 
 env:
   CANDIDATE_BRANCH: auto/pin-candidate
+  PR_BRANCH: auto/pin-bump
 
 jobs:
   candidate:
@@ -117,44 +122,77 @@ jobs:
     with:
       ref: ${{ needs.candidate.outputs.ref }}
 
-  promote:
-    name: move the pins to main and publish
+  propose:
+    name: open or update the pin bump pull request
     needs: [candidate, verify-debs, verify-static]
     if: github.ref == 'refs/heads/main' && needs.candidate.outputs.changed == 'true'
     runs-on: ubuntu-latest
     permissions:
-      contents: write # fast-forwards main
-      actions: write # dispatches the publishing runs
+      contents: write # pushes the auto/pin-bump branch (never main)
+      pull-requests: write # opens or updates the pin bump pull request
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # Fast-forward only: if main moved while the matrix was building, this
-      # push is refused and the run goes red rather than discarding a commit.
-      # Tomorrow's run bumps again from the new main.
-      - name: Fast-forward main to the verified candidate
+      - uses: actions/download-artifact@v4
+        with:
+          name: bump-report
+          path: report/
+
+      # Force: auto/pin-bump belongs to this workflow alone, like the
+      # candidate branch, and always holds the newest verified candidate.
+      # A head that changes is a new head: a review of the old one does not
+      # cover it.
+      - name: Put the verified candidate on the pull request branch
         env:
           CANDIDATE: ${{ needs.candidate.outputs.ref }}
         run: |
           set -eu
           git fetch origin "$CANDIDATE_BRANCH"
-          candidate=$CANDIDATE
-          git merge-base --is-ancestor origin/main "$candidate" \
-            || { echo "main moved since the candidate was built; not pushing" >&2; exit 1; }
-          git push origin "$candidate:refs/heads/main"
+          git cat-file -e "$CANDIDATE^{commit}"
+          git push --force origin "$CANDIDATE:refs/heads/$PR_BRANCH"
 
-      - name: Build main and publish
+      # Through the REST API rather than `gh pr edit`, which fails on the
+      # retired Projects (classic) field.
+      - name: Open or update the pull request
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          CANDIDATE: ${{ needs.candidate.outputs.ref }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -eu
-          gh workflow run deb.yml --ref main
-          gh workflow run static.yml --ref main
+          base=$(git rev-parse "$CANDIDATE^")
+          {
+            echo "The daily bump moved these pins, and every deb and static build passed"
+            echo "against them: $RUN_URL (candidate \`$CANDIDATE\`: main at \`$base\` plus"
+            echo "the pin move)."
+            echo
+            echo "**Merging this pull request publishes them**: deb.yml and static.yml run on"
+            echo "the merge and publish to the apt repository and the releases. Nothing is"
+            echo "published until a person merges it. A later green day replaces this"
+            echo "branch's head with that day's candidate, and updates this text."
+            echo
+            echo "Opened with the workflow's own token, so no pull_request checks start on"
+            echo "their own: the run above built everything at this head. A maintainer who"
+            echo "closes and reopens the pull request starts them."
+            echo
+            cat report/bump.md
+          } > body.md
+          existing=$(gh api "repos/$REPO/pulls?head=$OWNER:$PR_BRANCH&base=main&state=open" \
+            --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$REPO/pulls/$existing" -F "body=@body.md" --jq .html_url
+          else
+            gh api "repos/$REPO/pulls" -f title="upstreams: daily pin bump" -f head="$PR_BRANCH" \
+              -f base=main -F "body=@body.md" --jq .html_url
+          fi
 
   report:
     name: report a red day
-    needs: [candidate, verify-debs, verify-static, promote]
+    needs: [candidate, verify-debs, verify-static, propose]
     if: always() && github.ref == 'refs/heads/main' && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     permissions:
@@ -174,7 +212,7 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           # Bracket form: a hyphenated job id cannot be dereferenced with a dot.
-          RESULTS: "candidate=${{ needs.candidate.result }} debs=${{ needs['verify-debs'].result }} static=${{ needs['verify-static'].result }} promote=${{ needs.promote.result }}"
+          RESULTS: "candidate=${{ needs.candidate.result }} debs=${{ needs['verify-debs'].result }} static=${{ needs['verify-static'].result }} propose=${{ needs.propose.result }}"
         run: |
           set -eu
           title="Daily upstream bump is red"
