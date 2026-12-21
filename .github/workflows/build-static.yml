@@ -20,6 +20,11 @@ jobs:
   build:
     name: ${{ matrix.tool }}/${{ matrix.track }} static ${{ matrix.arch }}
     runs-on: ubuntu-24.04-arm
+    # Natively a job takes 1 to 3 minutes. Under QEMU (see below) the same
+    # tools compile 2 to 10 times slower (the armhf .debs of 21 Dec: 11.6 to
+    # 18.8 minutes against 1.3 to 5.6), so about half an hour at worst: an
+    # hour means a hang, not a slow build.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -55,6 +60,42 @@ jobs:
         run: |
           echo "version=$(uv run fpgatools version ${{ matrix.tool }} ${{ matrix.track }})" >> "$GITHUB_OUTPUT"
           echo "local=$(uv run fpgatools version ${{ matrix.tool }} ${{ matrix.track }} --tool-string)" >> "$GITHUB_OUTPUT"
+
+      # AArch32 is optional in ARMv8, and GitHub's arm64 runners are of both
+      # kinds: on some, a 32-bit container runs natively; on others it dies at
+      # once with "exec /bin/sh: exec format error" (fpgas.online-fpga-tools
+      # #31 and #35: 6 of the 8 32-bit jobs of the 21 Dec publish). So try it,
+      # and only where the runner cannot, register QEMU's 32-bit ARM emulation
+      # (binfmt_misc) first. The same fix as mithro/apt-repo-action's build-deb
+      # (866e6fb, a004416), which builds the armhf .debs this way. The binfmt
+      # image runs privileged, so it is pinned by digest.
+      - name: Run 32-bit ARM containers on any arm64 runner
+        if: matrix.arch != 'arm64'
+        env:
+          IMAGE: ${{ matrix.image }}
+          PLATFORM: ${{ matrix.platform }}
+          BINFMT: tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+        run: |
+          set -eu
+          docker pull -q --platform "$PLATFORM" "$IMAGE"
+          if out=$(docker run --rm --platform "$PLATFORM" "$IMAGE" true 2>&1); then
+            echo "This runner runs 32-bit ARM code natively."
+            exit 0
+          fi
+          printf '%s\n' "$out"
+          case "$out" in
+            *"exec format error"*) ;;
+            *) echo "::error::a $PLATFORM container failed to start, and not for want of AArch32 (above)"
+               exit 1 ;;
+          esac
+          echo "::notice::This runner cannot run 32-bit ARM code: registering QEMU's emulation for it."
+          docker run --privileged --rm "$BINFMT" --install arm
+          if ! out=$(docker run --rm --platform "$PLATFORM" "$IMAGE" true 2>&1); then
+            printf '%s\n' "$out"
+            echo "::error::a $PLATFORM container still does not start after registering QEMU"
+            exit 1
+          fi
+          echo "A $PLATFORM container now runs, under QEMU."
 
       - name: Build in ${{ matrix.image }}
         env:
