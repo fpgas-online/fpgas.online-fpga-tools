@@ -48,12 +48,23 @@ def newest_release_tag(tags: list[str]) -> str | None:
     return max(releases, key=lambda t: tuple(int(p) for p in t[1:].split(".")))
 
 
+def compare_url(url: str, old: str, new: str) -> str | None:
+    """A GitHub compare page from `old` to `new` in the repository at `url`; None elsewhere."""
+    m = re.match(r"^https://github\.com/([^/]+/[^/]+?)(?:\.git)?/?$", url)
+    return f"https://github.com/{m.group(1)}/compare/{old}...{new}" if m else None
+
+
 @dataclass
 class PinUpdate:
     name: str
     track: str | None
     old: Pin
     new: Pin
+    # What moving the pin brings in, for the bump PR's reviewer (set by history()):
+    # "N commits" plus a compare link, or why the count is not known.
+    commits: int | None = None
+    history_note: str | None = None
+    compare: str | None = None
 
     @property
     def changed(self) -> bool:
@@ -71,6 +82,12 @@ class PinUpdate:
         detail = [v for v in (self.new.describe, self.new.date) if v is not None]
         if detail and (self.old.describe, self.old.date) != (self.new.describe, self.new.date):
             parts.append(f"({', '.join(detail)})")
+        if self.commits is not None:
+            parts.append(f"— {self.commits} commit{'' if self.commits == 1 else 's'}")
+        if self.history_note:
+            parts.append(f"— {self.history_note}")
+        if self.compare:
+            parts.append(f"[compare]({self.compare})")
         return f"{where}: " + " ".join(parts)
 
 
@@ -167,6 +184,37 @@ def tag_commit(meta: Path, tag: str) -> str:
     return run_git(["rev-parse", f"{tag}^{{commit}}"], cwd=meta).stdout.strip()
 
 
+def history(update: PinUpdate, meta: Path, url: str) -> PinUpdate:
+    """Fill in what moving the pin brings in: the commits in the new pin that
+    the old one lacks, and a compare link on `url` (where both commits live).
+
+    The count is `git rev-list --count old..new` in the metadata clone, which
+    holds every branch and tag of `url` (for a forked tool: of the fork, and
+    the upstream's). When the old commit is not among them (a force-pushed
+    branch, such as the openFPGALoader fork's integration branches after a
+    restack), the count is unknown and the report says so rather than
+    guessing. The probe must not fetch: the clone is blobless, and without
+    --no-lazy-fetch git would ask `origin` for a missing commit, which for a
+    forked tool is the upstream, not the fork.
+    """
+    if update.old.commit == update.new.commit:
+        return update
+    update.compare = compare_url(url, update.old.commit, update.new.commit)
+    have_old = run_git(["--no-lazy-fetch", "cat-file", "-e", f"{update.old.commit}^{{commit}}"],
+                       cwd=meta, check=False).returncode == 0
+    if not have_old:
+        update.history_note = (f"count unknown: the old pin {update.old.commit[:7]} is no "
+                               f"longer on a branch or tag of {url}")
+        return update
+    span = f"{update.old.commit}..{update.new.commit}"
+    update.commits = int(run_git(["rev-list", "--count", span], cwd=meta).stdout.strip())
+    ancestor = run_git(["merge-base", "--is-ancestor", update.old.commit, update.new.commit],
+                       cwd=meta, check=False).returncode == 0
+    if not ancestor:
+        update.history_note = "the old pin is not an ancestor of the new one"
+    return update
+
+
 def fork_meta_repo(name: str, upstream_url: str, fork_url: str, root: Path = META_ROOT) -> Path:
     """A blobless bare clone of the upstream, with the fork's branches in refs/fork/."""
     path = meta_repo(f"{name}-upstream", upstream_url, root)
@@ -211,9 +259,9 @@ def fork_pins(name: str, pins: Pins, report: BumpReport,
     if behind:
         report.notes.append(f"`{name}/master`: {old.ref} is built on {base[:7]}, "
                             f"{behind} commits behind upstream's {upstream_head[:7]}")
-    updates.append(PinUpdate(name, "master", old, Pin(
+    updates.append(history(PinUpdate(name, "master", old, Pin(
         ref=old.ref, commit=head, describe=describe(meta, base),
-        date=commit_date(meta, base), subdir=old.subdir)))
+        date=commit_date(meta, base), subdir=old.subdir)), meta, pins.url(name)))
 
     old = pins.pin(name, "stable")
     head = fork_head(meta, name, old.ref, pins.url(name))
@@ -222,8 +270,8 @@ def fork_pins(name: str, pins: Pins, report: BumpReport,
     if newest is not None and newest != tag:
         report.stale[(name, "stable")] = (f"{old.ref} is built on {tag}, upstream released "
                                           f"{newest}: restack the fork's backports on {newest}")
-    updates.append(PinUpdate(name, "stable", old, Pin(
-        ref=old.ref, commit=head, describe=tag, subdir=old.subdir)))
+    updates.append(history(PinUpdate(name, "stable", old, Pin(
+        ref=old.ref, commit=head, describe=tag, subdir=old.subdir)), meta, pins.url(name)))
     return updates
 
 
@@ -239,24 +287,24 @@ def new_pins(pins: Pins, root: Path = META_ROOT,
         if pins.tracked(name):
             old = pins.pin(name, "master")
             head = branch_head(meta, old.ref)
-            updates.append(PinUpdate(name, "master", old, Pin(
+            updates.append(history(PinUpdate(name, "master", old, Pin(
                 ref=old.ref, commit=head, describe=describe(meta, head),
-                date=commit_date(meta, head), subdir=old.subdir)))
+                date=commit_date(meta, head), subdir=old.subdir)), meta, pins.url(name)))
             old = pins.pin(name, "stable")
             tag = newest_release_tag(tags(meta)) or old.ref
-            updates.append(PinUpdate(name, "stable", old, Pin(
-                ref=tag, commit=tag_commit(meta, tag), subdir=old.subdir)))
+            updates.append(history(PinUpdate(name, "stable", old, Pin(
+                ref=tag, commit=tag_commit(meta, tag), subdir=old.subdir)), meta, pins.url(name)))
         else:
             # A library pin records whichever of describe/date its version
             # uses: rp1-jtag has release tags to describe against, PIOLib
             # (raspberrypi/utils) has none and is versioned by date.
             old = pins.pin(name)
             head = branch_head(meta, old.ref)
-            updates.append(PinUpdate(name, None, old, Pin(
+            updates.append(history(PinUpdate(name, None, old, Pin(
                 ref=old.ref, commit=head,
                 describe=describe(meta, head) if old.describe is not None else None,
                 date=commit_date(meta, head) if old.date is not None else None,
-                subdir=old.subdir)))
+                subdir=old.subdir)), meta, pins.url(name)))
     return updates
 
 
