@@ -331,3 +331,96 @@ def test_bump_forked_stable_not_on_a_release_fails(tmp_path: Path):
     pins_file = _fork_fixture(tmp_path, stable_tag=False, fork_tag="v1")
     with pytest.raises(FpgatoolsError, match="not a release tag"):
         bump.bump(pins_file, meta_root=tmp_path / "meta", apply_series=False)
+
+
+def test_compare_url():
+    old, new = "a" * 40, "b" * 40
+    assert bump.compare_url("https://github.com/openocd-org/openocd.git", old, new) == (
+        f"https://github.com/openocd-org/openocd/compare/{old}...{new}")
+    assert bump.compare_url("https://github.com/mithro/rp1-jtag", old, new) == (
+        f"https://github.com/mithro/rp1-jtag/compare/{old}...{new}")
+    assert bump.compare_url("file:///somewhere/up", old, new) is None
+    assert bump.compare_url("https://gitlab.com/a/b.git", old, new) is None
+
+
+def test_history_counts_the_commits_a_pin_move_brings(tmp_path: Path):
+    """The bump PR says how many commits each moved pin brings in, or why it cannot."""
+    up = tmp_path / "up"
+    up.mkdir()
+    git(up, "init", "-q", "-b", "master")
+    (up / "f").write_text("1\n")
+    git(up, "add", "f")
+    git(up, "commit", "-q", "-m", "one")
+    first = git(up, "rev-parse", "HEAD")
+    for n in ("2", "3", "4"):
+        (up / "f").write_text(n + "\n")
+        git(up, "commit", "-q", "-am", n)
+    head = git(up, "rev-parse", "HEAD")
+    git(up, "checkout", "-q", "-b", "side", first)
+    (up / "g").write_text("x\n")
+    git(up, "add", "g")
+    git(up, "commit", "-q", "-m", "side")
+    side = git(up, "rev-parse", "HEAD")
+    url = "https://github.com/example/up.git"
+
+    def update(old: str, new: str) -> bump.PinUpdate:
+        return bump.history(bump.PinUpdate("openocd", "master", Pin(ref="master", commit=old),
+                                           Pin(ref="master", commit=new)), up, url)
+
+    moved = update(first, head)
+    assert moved.commits == 3 and moved.history_note is None
+    assert moved.compare == f"https://github.com/example/up/compare/{first}...{head}"
+    assert f"— 3 commits [compare]({moved.compare})" in moved.describe_change()
+
+    # a rewritten branch: the new pin does not contain the old one
+    rewritten = update(side, head)
+    assert rewritten.commits == 3
+    assert rewritten.history_note == "the old pin is not an ancestor of the new one"
+
+    # the old pin is gone (a force-pushed fork branch): no count, and it says so
+    gone = update("0" * 40, head)
+    assert gone.commits is None
+    assert gone.history_note == f"count unknown: the old pin 0000000 is no longer in {url}"
+    assert "count unknown" in gone.describe_change()
+
+    # an unmoved pin gets nothing added
+    same = update(head, head)
+    assert (same.commits, same.history_note, same.compare) == (None, None, None)
+    assert same.describe_change() == f"openocd.master: unchanged (master {head[:7]})"
+
+    one = update(git(up, "rev-parse", f"{head}~1"), head)
+    assert "— 1 commit " in one.describe_change() + " "
+
+
+def test_bump_report_counts_end_to_end(tmp_path: Path):
+    """bump() fills in the counts for every moved pin, through new_pins."""
+    up = tmp_path / "upstream"
+    up.mkdir()
+    git(up, "init", "-q", "-b", "master")
+    (up / "f").write_text("1\n")
+    git(up, "add", "f")
+    git(up, "commit", "-q", "-m", "one")
+    git(up, "tag", "-a", "v1.0.0", "-m", "v1.0.0")
+    first = git(up, "rev-parse", "HEAD")
+    (up / "f").write_text("2\n")
+    git(up, "commit", "-q", "-am", "two")
+    (up / "f").write_text("3\n")
+    git(up, "commit", "-q", "-am", "three")
+    pins_file = tmp_path / "upstreams.toml"
+    pins_file.write_text(f"""[openocd]
+url = "file://{up}"
+[openocd.stable]
+ref = "v1.0.0"
+commit = "{first}"
+[openocd.master]
+ref = "master"
+commit = "{first}"
+describe = "v1.0.0"
+date = "2020-01-01"
+""")
+    report = bump.bump(pins_file, meta_root=tmp_path / "meta", apply_series=False)
+    master = next(u for u in report.updates if u.track == "master")
+    stable = next(u for u in report.updates if u.track == "stable")
+    assert master.commits == 2 and master.compare is None  # file://: no compare page
+    assert "— 2 commits" in report.markdown()
+    assert not stable.changed and stable.commits is None
