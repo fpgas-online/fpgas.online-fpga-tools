@@ -1,3 +1,4 @@
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -380,7 +381,8 @@ def test_history_counts_the_commits_a_pin_move_brings(tmp_path: Path):
     # the old pin is gone (a force-pushed fork branch): no count, and it says so
     gone = update("0" * 40, head)
     assert gone.commits is None
-    assert gone.history_note == f"count unknown: the old pin 0000000 is no longer in {url}"
+    assert gone.history_note == ("count unknown: the old pin 0000000 is no longer on a branch "
+                                 f"or tag of {url}")
     assert "count unknown" in gone.describe_change()
 
     # an unmoved pin gets nothing added
@@ -424,3 +426,34 @@ date = "2020-01-01"
     assert master.commits == 2 and master.compare is None  # file://: no compare page
     assert "— 2 commits" in report.markdown()
     assert not stable.changed and stable.commits is None
+
+
+def test_history_does_not_fetch_a_missing_old_pin(tmp_path: Path):
+    """The metadata clone is blobless, so `git cat-file -e` on a commit it lacks
+    would quietly fetch it from `origin`. For a forked tool `origin` is the
+    upstream, not the fork, so the answer would come from the wrong repository.
+    The probe looks only at what the clone has."""
+    up = tmp_path / "up"
+    up.mkdir()
+    git(up, "init", "-q", "-b", "master")
+    git(up, "config", "uploadpack.allowFilter", "true")
+    git(up, "config", "uploadpack.allowAnySHA1InWant", "true")
+    (up / "f").write_text("1\n")
+    git(up, "add", "f")
+    git(up, "commit", "-q", "-m", "one")
+    head = git(up, "rev-parse", "HEAD")
+    (up / "f").write_text("2\n")
+    git(up, "commit", "-q", "-am", "two")
+    dropped = git(up, "rev-parse", "HEAD")
+    git(up, "reset", "-q", "--hard", head)  # `dropped` is on no branch any more
+    meta = bump.meta_repo("up", f"file://{up}", tmp_path / "meta")
+    url = "https://github.com/example/up.git"
+    u = bump.history(bump.PinUpdate("openocd", "master", Pin(ref="master", commit=dropped),
+                                    Pin(ref="master", commit=head)), meta, url)
+    assert u.commits is None
+    assert u.history_note == (f"count unknown: the old pin {dropped[:7]} is no longer on a "
+                              f"branch or tag of {url}")
+    # and it was not fetched behind our back
+    probe = subprocess.run(["git", "--no-lazy-fetch", "cat-file", "-e", f"{dropped}^{{commit}}"],
+                           cwd=meta, capture_output=True, text=True)
+    assert probe.returncode != 0

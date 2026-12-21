@@ -188,19 +188,23 @@ def history(update: PinUpdate, meta: Path, url: str) -> PinUpdate:
     """Fill in what moving the pin brings in: the commits in the new pin that
     the old one lacks, and a compare link on `url` (where both commits live).
 
-    The count is `git rev-list --count old..new` in the metadata clone. When
-    the old commit is no longer there (a force-pushed branch, such as the
-    openFPGALoader fork's integration branches after a restack), the count is
-    unknown and the report says so rather than guessing.
+    The count is `git rev-list --count old..new` in the metadata clone, which
+    holds every branch and tag of `url` (for a forked tool: of the fork, and
+    the upstream's). When the old commit is not among them (a force-pushed
+    branch, such as the openFPGALoader fork's integration branches after a
+    restack), the count is unknown and the report says so rather than
+    guessing. The probe must not fetch: the clone is blobless, and without
+    --no-lazy-fetch git would ask `origin` for a missing commit, which for a
+    forked tool is the upstream, not the fork.
     """
     if update.old.commit == update.new.commit:
         return update
     update.compare = compare_url(url, update.old.commit, update.new.commit)
-    have_old = run_git(["cat-file", "-e", f"{update.old.commit}^{{commit}}"],
+    have_old = run_git(["--no-lazy-fetch", "cat-file", "-e", f"{update.old.commit}^{{commit}}"],
                        cwd=meta, check=False).returncode == 0
     if not have_old:
         update.history_note = (f"count unknown: the old pin {update.old.commit[:7]} is no "
-                               f"longer in {url}")
+                               f"longer on a branch or tag of {url}")
         return update
     span = f"{update.old.commit}..{update.new.commit}"
     update.commits = int(run_git(["rev-list", "--count", span], cwd=meta).stdout.strip())
