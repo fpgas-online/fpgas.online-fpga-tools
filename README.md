@@ -207,7 +207,7 @@ sudo timeout -k 30 120 openFPGALoader -b fomu_evt_header design.bin
 ```
 upstreams.toml            pinned inputs: openFPGALoader (our fork), OpenOCD, librp1jtag, piolib
 patches/openocd/<track>/  git format-patch series (OpenOCD only)
-fpgatools/                stdlib-only CLI: fetch, apply, export, compare, version, debianize, bump
+fpgatools/                stdlib-only CLI: fetch, apply, export, compare, version, debianize, bump, changes
 packaging/debian/<name>/  debhelper templates rendered by `fpgatools debianize`
                           (the two tools, and the libraries rp1jtag and piolib)
 packaging/static/         Alpine (musl) static build scripts

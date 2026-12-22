@@ -26,6 +26,10 @@ name: Debian packages
 #
 # The builds are build-debs.yml, which daily.yml also calls for candidate
 # pins; only this workflow publishes.
+#
+# The `changes` job, on every run, pull requests too, prints what the publish
+# carries since the last successful one and warns when that is more than the
+# change itself (a failed or cancelled publish in between rides along).
 on:
   push:
     branches: [main]
@@ -48,6 +52,33 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Prints what this run's publish carries since the last successful publish of
+  # deb.yml: this repository's commits, the pin moves with counts and compare
+  # links, the patches/packaging diffstat and the package versions, to the job
+  # summary. It warns when that is more than this run's own change (commits from
+  # runs that did not publish). On a pull request it says what merging would
+  # publish. The marker is read from the last run of deb.yml on main whose
+  # `release` job succeeded, until issue 35's proposal 2 records one. It has no
+  # needs, so it never delays the builds.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # list this workflow's runs and jobs for the marker
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the range and the series tags
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --quiet
+      - name: What this publish carries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          uv run fpgatools changes --repo ${{ github.repository }}
+          --workflow deb.yml --publish-job release
+          --exclude-run ${{ github.run_id }}
+
   # The tooling, and every patch series applying to its pinned upstream with
   # both tracks in step.
   test:

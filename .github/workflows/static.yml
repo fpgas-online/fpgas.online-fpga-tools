@@ -9,6 +9,10 @@ name: Static binaries + GitHub Release
 #
 # The builds are build-static.yml, which daily.yml also calls for candidate
 # pins; only this workflow uploads.
+#
+# The `changes` job, on every run, pull requests too, prints what the upload
+# carries since the last successful one and warns when that is more than the
+# change itself (a failed or cancelled run in between rides along).
 on:
   push:
     branches: [main]
@@ -32,6 +36,33 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Prints what this run's publish carries since the last successful publish of
+  # static.yml: this repository's commits, the pin moves with counts and compare
+  # links, the patches/packaging diffstat and the package versions, to the job
+  # summary. It warns when that is more than this run's own change (commits from
+  # runs that did not publish). On a pull request it says what merging would
+  # publish. The marker is read from the last run of static.yml on main whose
+  # `upload to the series release` job succeeded, until issue 35's proposal 2
+  # records one. It has no needs, so it never delays the builds.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # list this workflow's runs and jobs for the marker
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the range and the series tags
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --quiet
+      - name: What this publish carries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          uv run fpgatools changes --repo ${{ github.repository }}
+          --workflow static.yml --publish-job "upload to the series release"
+          --exclude-run ${{ github.run_id }}
+
   build:
     uses: ./.github/workflows/build-static.yml
     with:
