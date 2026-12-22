@@ -37,6 +37,7 @@ from fpgatools.pins import Pin, Pins
 from fpgatools.version import library_version, package_version, repo_version
 
 RUNS_PER_PAGE = 50
+JOBS_PER_PAGE = 100
 MAX_PAGES = 3
 # Annotation text is one line; this many subjects is plenty there.
 ANNOTATION_SUBJECTS = 10
@@ -102,8 +103,7 @@ def find_marker(repo: str, workflow: str, publish_job: str, exclude_run: int | N
                 continue
             if run.get("status") != "completed":
                 continue
-            jobs = _gh_json(f"repos/{repo}/actions/runs/{run['id']}/jobs?per_page=100")
-            for job in jobs.get("jobs", []):
+            for job in _run_jobs(repo, run["id"]):
                 if job.get("name") == publish_job and job.get("conclusion") == "success":
                     return Marker(run["head_sha"], run.get("html_url"))
         if len(runs) < RUNS_PER_PAGE:
@@ -112,6 +112,21 @@ def find_marker(repo: str, workflow: str, publish_job: str, exclude_run: int | N
         f"no successful publish found: none of the last {seen} runs of {workflow} on main "
         f"has a successful job named {publish_job!r}; pass --marker SHA to name one"
     )
+
+
+def _run_jobs(repo: str, run_id: int) -> list[dict]:
+    """Every job of a run: deb.yml's matrix is ~60 jobs today, and a run with more
+    than one page must not hide its publish job on the second."""
+    jobs: list[dict] = []
+    page = 1
+    while True:
+        data = _gh_json(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page={JOBS_PER_PAGE}"
+                        f"&page={page}")
+        batch = data.get("jobs", [])
+        jobs += batch
+        if len(batch) < JOBS_PER_PAGE:
+            return jobs
+        page += 1
 
 
 # --- git ----------------------------------------------------------------------------
@@ -124,6 +139,13 @@ def _rev(rev: str, cwd: Path) -> str:
             f"commit {rev} is not in this clone (is the checkout complete? use fetch-depth: 0)"
         )
     return r.stdout.strip()
+
+
+def is_ancestor(a: str, b: str, cwd: Path) -> bool:
+    r = run_git(["merge-base", "--is-ancestor", a, b], cwd, check=False)
+    if r.returncode not in (0, 1):
+        raise FpgatoolsError(f"git merge-base --is-ancestor {a} {b} failed: {r.stderr}")
+    return r.returncode == 0
 
 
 def check_ancestor(marker: str, head: str, cwd: Path) -> None:
@@ -280,17 +302,22 @@ def build_report(
     parents = git_output(["rev-list", "--parents", "-n", "1", head], cwd).split()[1:]
     first_parent = parents[0] if parents else None
     if first_parent and first_parent != marker.sha:
-        n = git_output(["rev-list", "--count", f"{marker.sha}..{first_parent}"], cwd)
+        n = int(git_output(["rev-list", "--count", f"{marker.sha}..{first_parent}"], cwd))
         skipped = _log(f"{marker.sha}..{first_parent}", cwd)
+        # The list is first-parent (what landed on main: merges and direct pushes);
+        # the commits inside merged pull requests are counted, not listed.
+        count = f"{_commits(len(skipped))} on main"
+        if n != len(skipped):
+            count += f" ({n} in all, with the commits of the merged pull requests)"
         verb = "merging this PR would also publish" if on_pr else "this publish also carries"
         shown = skipped[:ANNOTATION_SUBJECTS]
         subjects = "; ".join(f"{s} {t}" for s, t in shown)
         if len(skipped) > len(shown):
             subjects += f"; and {len(skipped) - len(shown)} more"
-        text = f"{verb} {_commits(n)} from runs that did not publish: {subjects}"
+        text = f"{verb} {count} from runs that did not publish: {subjects}"
         annotation = f"::warning title=This publish widens::{_annotation_escape(text)}"
         lines += [
-            f"> **WARNING: this publish widens.** {verb[0].upper() + verb[1:]} {_commits(n)} "
+            f"> **WARNING: this publish widens.** {verb[0].upper() + verb[1:]} {count} "
             "from runs that did not publish (failed, cancelled or still queued), on top of "
             "its own change:",
             ">",
@@ -323,6 +350,18 @@ def build_report(
     return "\n".join(lines) + "\n", annotation
 
 
+def older_report(marker: Marker, head: str) -> tuple[str, str]:
+    """The report for a run whose commit is behind the last successful publish."""
+    mshort, hshort = marker.sha[:7], head[:7]
+    where = f"[`{mshort}`]({marker.url})" if marker.url else f"`{mshort}` (given with --marker)"
+    text = (f"this run's commit {hshort} is older than the last successful publish {mshort}: "
+            "if it publishes, it puts an older state back")
+    lines = [f"## Publish changes: {where} -> `{hshort}`", "",
+             f"> **WARNING: this run is behind the last publish.** {text[0].upper() + text[1:]} "
+             "(a re-run of an older run?).", ""]
+    return "\n".join(lines) + "\n", f"::warning title=Older than the last publish::{text}"
+
+
 def run_changes(
     repo: str,
     workflow: str,
@@ -342,8 +381,13 @@ def run_changes(
     else:
         m = find_marker(repo, workflow, publish_job, exclude_run)
         found = Marker(_rev(m.sha, cwd), m.url)
-    check_ancestor(found.sha, head_sha, cwd)
-    report, annotation = build_report(found, head_sha, cwd, on_pr)
+    if head_sha != found.sha and is_ancestor(head_sha, found.sha, cwd):
+        # A re-run of an older run after a newer one published: nothing is wrong
+        # with this run, but its publish would put an older state back.
+        report, annotation = older_report(found, head_sha)
+    else:
+        check_ancestor(found.sha, head_sha, cwd)
+        report, annotation = build_report(found, head_sha, cwd, on_pr)
     if annotation:
         print(annotation, file=out)
     print(report, file=out, end="")

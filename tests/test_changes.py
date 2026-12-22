@@ -89,7 +89,9 @@ class FakeGh:
             return json.dumps({"workflow_runs": chunk})
         if "/actions/runs/" in path:
             run_id = int(path.split("/runs/")[1].split("/")[0])
-            return json.dumps({"jobs": self.jobs[run_id]})
+            page = int(path.rsplit("page=", 1)[1])
+            size = changes.JOBS_PER_PAGE
+            return json.dumps({"jobs": self.jobs[run_id][(page - 1) * size : page * size]})
         if "/compare/" in path:
             key = path.split("/compare/")[1]
             value = self.compare[key]
@@ -152,6 +154,14 @@ def test_marker_reads_a_second_page(gh):
     assert changes.find_marker("o/r", "deb.yml", "release", None).sha == "f" * 40
 
 
+def test_marker_reads_the_second_page_of_a_runs_jobs(gh, monkeypatch):
+    monkeypatch.setattr(changes, "JOBS_PER_PAGE", 2)
+    gh.runs = [run(1, "a" * 40)]
+    gh.jobs = {1: [{"name": "b1", "conclusion": "success"}, {"name": "b2", "conclusion": "success"},
+                   {"name": "release", "conclusion": "success"}]}
+    assert changes.find_marker("o/r", "deb.yml", "release", None).sha == "a" * 40
+
+
 def test_no_successful_publish_is_an_error(gh):
     gh.runs = [run(2, "a" * 40), run(1, "b" * 40)]
     gh.jobs = {2: job("failure"), 1: job("cancelled")}
@@ -175,6 +185,14 @@ def test_marker_not_an_ancestor_fails(repo, shas, gh):
     gh.jobs = {1: job("success")}
     with pytest.raises(FpgatoolsError, match="not an ancestor"):
         changes.run_changes("o/r", "deb.yml", "release", cwd=repo)
+
+
+def test_a_rerun_behind_the_last_publish_warns_and_passes(repo, shas, gh):
+    text = report(repo, shas[3], head=shas[1])
+    first = text.splitlines()[0]
+    assert first.startswith("::warning title=Older than the last publish::")
+    assert f"{shas[1][:7]} is older than the last successful publish {shas[3][:7]}" in first
+    assert "Upstream pins" not in text
 
 
 def test_marker_unknown_commit_fails(repo):
@@ -296,6 +314,20 @@ def test_merge_head_uses_its_first_parent(repo, shas, gh):
     assert "::warning" not in report(repo, shas[3])
     # marker c2 is two behind the first parent
     assert "carries 1 commit" in report(repo, shas[2])
+
+
+def test_warning_lists_main_and_counts_merged_pr_commits(repo, shas, gh):
+    gh.compare = {}
+    git(repo, "checkout", "-q", "-b", "pr", shas[3])
+    commit_file(repo, "pr1.txt", "1\n", "pr one")
+    pr = commit_file(repo, "pr2.txt", "2\n", "pr two")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "-m", "merge pr", pr)
+    commit_file(repo, "last.txt", "l\n", "c5 last")
+    # marker c3: main since then is the merge (first parent of HEAD); 3 commits in all
+    first = report(repo, shas[3]).splitlines()[0]
+    assert "carries 1 commit on main (3 in all, with the commits of the merged" in first
+    assert "merge pr" in first and "pr one" not in first
 
 
 # --- summary file and CLI --------------------------------------------------------------
