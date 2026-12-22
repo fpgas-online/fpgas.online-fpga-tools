@@ -29,12 +29,12 @@ upstream = "https://github.com/trabucayre/openFPGALoader.git"
 
 [openfpgaloader.stable]
 ref = "fpgas-online/v1.2.0"
-commit = "51ff1a1740a0fa715de647c6b38e4ac64a30c9b8"
+commit = "2cb894798574fe2a364d14400a1168592998ef75"
 describe = "v1.2.0"
 
 [openfpgaloader.master]
 ref = "fpgas-online/master"
-commit = "df0e515ee8f5065251b1071b0a996f71ce9e2e5a"
+commit = "2e5bcf3b2c853de075daf4ac4cb0bb7133008779"
 describe = "v1.1.1-182-gbf2b529"
 date = "2026-10-05"
 
@@ -47,9 +47,9 @@ commit = "9ea7f3d647c8ecf6b0f1424002dfc3f4504a162c"
 
 [openocd.master]
 ref = "master"
-commit = "ff85231eaa1101bcb49015c86495cb5b0984f5b4"
-describe = "v0.12.0-1889-gff85231e"
-date = "2026-12-11"
+commit = "6cd330fa2511e527387f65adea4225a0137b209d"
+describe = "v0.12.0-1994-g6cd330fa"
+date = "2026-12-18"
 
 # librp1jtag: the RP1 PIO JTAG library both tools' rp1pio drivers call.
 # Packaged here as the shared librp1jtag0 / librp1jtag-dev the Debian tool
@@ -59,8 +59,8 @@ date = "2026-12-11"
 [rp1jtag]
 url = "https://github.com/mithro/rp1-jtag.git"
 ref = "main"
-commit = "6f50b133a84c4d30084c0b8233509ed1ea1567a4"
-describe = "v0.0-107-g6f50b13"
+commit = "9869ee3c604dfd6d0d7a4528e1fb18ea19f4184e"
+describe = "v0.0-120-g9869ee3"
 
 # PIOLib from raspberrypi/utils: librp1jtag's /dev/pio0 backend. Debian
 # proper does not package it; Raspberry Pi's archive does (libpio0 and
@@ -71,6 +71,6 @@ describe = "v0.0-107-g6f50b13"
 [piolib]
 url = "https://github.com/raspberrypi/utils.git"
 ref = "master"
-commit = "f35f8bb97d39ed91d1f8adf5a2d5ab1ed50ecd3c"
-date = "2026-12-11"
+commit = "c766eb31efe79da8ad9043ca058351f3811f0382"
+date = "2026-12-22"
 subdir = "piolib"
