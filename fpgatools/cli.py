@@ -16,6 +16,7 @@ _SUBCOMMAND_MODULES = (
     "fpgatools.patchset",
     "fpgatools.debianize",
     "fpgatools.bump",
+    "fpgatools.changes",
 )
 
 
