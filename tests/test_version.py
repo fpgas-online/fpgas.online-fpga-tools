@@ -40,6 +40,23 @@ def test_repo_version_tag_on_head_and_after(tmp_path):
     assert version.repo_version(repo) == "1.2.post1"
 
 
+def test_repo_version_at_an_earlier_rev(tmp_path):
+    repo = make_repo(tmp_path / "r")
+    first = commit_file(repo, "a", "1\n", "one")
+    git(repo, "tag", "v0.0")
+    commit_file(repo, "a", "2\n", "two")
+    assert version.repo_version(repo) == "0.0.post1"
+    assert version.repo_version(repo, first) == "0.0"
+    assert version.repo_version(repo, "HEAD~1") == "0.0"
+
+
+def test_repo_version_at_an_earlier_rev_no_tag(tmp_path):
+    repo = make_repo(tmp_path / "r")
+    first = commit_file(repo, "a", "1\n", "one")
+    commit_file(repo, "a", "2\n", "two")
+    assert version.repo_version(repo, first) == "0.0.post1"
+
+
 def test_repo_version_ignores_non_series_tags(tmp_path):
     repo = make_repo(tmp_path / "r")
     commit_file(repo, "a", "1\n", "one")
