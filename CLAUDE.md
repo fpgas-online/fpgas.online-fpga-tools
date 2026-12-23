@@ -14,7 +14,7 @@ changing structure; `README.md` is the user-facing description.
   only; tracks are `stable` (latest upstream release) and `master` (upstream
   default branch).
 - `fpgatools/` — stdlib-only Python CLI: `fetch`, `apply`, `export`, `compare`,
-  `version`, `debianize`, `bump`.
+  `version`, `debianize`, `bump`, `changes`.
 - `packaging/` — debian templates (the two tools, and the shared libraries
   `rp1jtag` → librp1jtag0 and `piolib` → libpio0), Alpine static scripts,
   `build-libs.sh` / `build-deb.sh` / `install-test.sh`, `libpio.sh` (libpio0

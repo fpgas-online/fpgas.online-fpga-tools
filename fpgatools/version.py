@@ -52,14 +52,17 @@ class VersionError(FpgatoolsError, ValueError):
     """A version string that does not have the expected shape."""
 
 
-def repo_version(repo: Path = REPO) -> str:
-    """This repo's version `R` in the fpgas-online git-describe convention."""
+def repo_version(repo: Path = REPO, rev: str = "HEAD") -> str:
+    """This repo's version `R` at `rev` (default HEAD) in the fpgas-online
+    git-describe convention."""
     described = run_git(
-        ["describe", "--tags", "--long", "--match", "v[0-9]*.[0-9]*"], cwd=repo, check=False
+        ["describe", "--tags", "--long", "--match", "v[0-9]*.[0-9]*", rev],
+        cwd=repo,
+        check=False,
     )
     if described.returncode != 0:
         # No series tag reachable (or no repo at all: rev-list then raises).
-        count = git_output(["rev-list", "--count", "HEAD"], cwd=repo)
+        count = git_output(["rev-list", "--count", rev], cwd=repo)
         return f"0.0.post{count}"
     text = described.stdout.strip()
     m = _SERIES_DESCRIBE_RE.match(text)
