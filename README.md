@@ -21,20 +21,13 @@ The exact pins are in [`upstreams.toml`](upstreams.toml).
 
 | Feature | openFPGALoader | OpenOCD | Upstream status |
 |---|---|---|---|
-| **RP1 PIO JTAG** on a Raspberry Pi 5: the RP1's PIO block shifts data instead of bit-banging PCIe-attached GPIOs (rp1-jtag's benchmarks: 6.5 s instead of 39 s for a 3.8 MB Artix-7 bitstream) | `rp1pio` cable ([`feature/rp1pio-cable`](https://github.com/mithro/openFPGALoader/tree/feature/rp1pio-cable)) | `rp1_pio_jtag` adapter, `interface/raspberrypi-rp1-pio.cfg` | not upstream; drivers are the copies [mithro/rp1-jtag](https://github.com/mithro/rp1-jtag) ships; they call librp1jtag (the `librp1jtag0` package here, linked in statically in the static binaries) |
+| **RP1 PIO JTAG** on a Raspberry Pi 5: the RP1's PIO block shifts data instead of bit-banging PCIe-attached GPIOs (rp1-jtag's README, for a 3.8 MB Artix-7 bitstream on a Pi 5: about 39 s with librp1jtag as shipped, against about 75 s for libgpiod bit-bang; its ~5.9 s streaming DMA path is not on its `main`) | `rp1pio` cable ([`feature/rp1pio-cable`](https://github.com/mithro/openFPGALoader/tree/feature/rp1pio-cable)) | `rp1_pio_jtag` adapter, `interface/raspberrypi-rp1-pio.cfg` | not upstream; the drivers come from the ones [mithro/rp1-jtag](https://github.com/mithro/rp1-jtag) ships (OpenOCD master's `rp1_pio_jtag.c` is its copy unchanged; OpenOCD stable's and the openFPGALoader cable are adapted from it); they call librp1jtag (the `librp1jtag0` package here, linked in statically in the static binaries) |
 | **Kosagi NeTV2** on a Pi header, old-style (Pi 1-4 `bcm2835gpio`) and new-style (Pi 5 RP1 PIO), plus `linuxgpiod`, a picker and a jtagspi flash variant | `netv2`, `netv2_100` boards with GPIO cable auto-detection | `board/netv2-rpi*.cfg` | openFPGALoader: [`feature/netv2-board`](https://github.com/mithro/openFPGALoader/tree/feature/netv2-board), and boards in [PR #643](https://github.com/trabucayre/openFPGALoader/pull/643) open |
 | **Tiny Tapeout FPGA Demo Board** (iCE40UP5K behind an RP2040/RP2350 running MicroPython) | `tt_fpga` board, `tt_micropython` cable | | not upstream ([`feature/tt-fpga`](https://github.com/mithro/openFPGALoader/tree/feature/tt-fpga)) |
-| **iCE40 SRAM load over Raspberry Pi GPIO, untested on hardware** (SPI slave, TN-02001 Appendix A) for the Fomu EVT on a Pi header: the bitstream bit-banged on GPIO9 (SPI_SI, the Pi's MISO pin, which its SPI hardware cannot drive), CDONE checked before and after, the flash put in Deep Power-down and never written. On a Raspberry Pi 1-4 (`/proc/device-tree/compatible` names `brcm,bcm2835`, `2836`, `2837` or `2711`) the GPIO registers are written through `/dev/gpiomem`, with each pin's function saved and put back on every way out; the load stops loud, with no fall-back to libgpiod, if `/dev/gpiomem` is absent or closed to the user. Anywhere else (a Pi 5, `-d /dev/gpiochipN`) libgpiod drives the lines. **libgpiod cannot do it on a Pi 3 Model B+:** a trial on 17 Oct 2026 measured 0.440 MHz, under the iCE40's 1 MHz minimum slave configuration clock, so the load stopped and the board booted its flash again. The `/dev/gpiomem` path is not yet measured on hardware. A load that ends by error, SIGINT, SIGTERM, SIGHUP, SIGQUIT or SIGPIPE puts the pins back and leaves the board booting its flash, unless a pin does not read back: then CRESET_B stays low, the load says so and gives the recovery below. **Any other exit leaves the pins driven** (CRESET_B low, the iCE40 held in reset, SPI lines out), because `/dev/gpiomem` has no kernel cleanup: SIGKILL, SIGSEGV/SIGBUS, SIGABRT, `abort()`, `std::terminate()`, `exit()`/`_exit()` from elsewhere. To recover: (1) put every line the load drives back to an input, which lets CRESET_B go and the board's pull-up boot the iCE40 from its flash: for `fomu_evt_header` (SS 8, SI 9, SO 10, SCK 11, /HOLD 25, CRESET 27) `pinctrl set 8,9,10,11,25,27 ip` (`raspi-gpio set <n> ip` on older images; with `--pins`, the pins given plus CRESET_B, which goes in its own second command so the bus lines are inputs before the iCE40 leaves reset); (2) check CDONE is high again, `pinctrl get 17`, after which `fomu_header_id.py` can confirm the flash and foboot (it drives nothing while CDONE is low); (3) if CDONE stays low, power-cycle the board (on the fleet, the operator's PoE cycle). The next load refuses to start while a line is an output, and names it. The padding assumes posted register writes and is sized from cpufreq (the load stops before it drives anything if cpufreq cannot be read); the hardware trial measures the real edge spacing | `fomu_evt_header` board, `libgpiod` cable in SPI mode | | not upstream ([`feature/ice40-spi-sram`](https://github.com/mithro/openFPGALoader/tree/feature/ice40-spi-sram)) |
+| **iCE40 SRAM load over Raspberry Pi GPIO, untested on hardware** (SPI slave, TN-02001 Appendix A) for the Fomu EVT on a Pi header: the bitstream bit-banged on GPIO9 (SPI_SI, the Pi's MISO pin, which its SPI hardware cannot drive), CDONE checked before and after, the flash put in Deep Power-down and never written. On a Raspberry Pi 1-4 (`/proc/device-tree/compatible` names `brcm,bcm2835`, `2836`, `2837` or `2711`) the GPIO registers are written through `/dev/gpiomem`, with each pin's function saved and put back on every way out; the load stops loud, with no fall-back to libgpiod, if `/dev/gpiomem` is absent or closed to the user. Anywhere else (a Pi 5, `-d /dev/gpiochipN`) libgpiod drives the lines. **libgpiod cannot do it on a Pi 3 Model B+:** a trial on 17 Oct 2026 measured 0.440 MHz, under the iCE40's 1 MHz minimum slave configuration clock, so the load stopped and the board booted its flash again. The `/dev/gpiomem` path is not yet measured on hardware. A load that ends by error, SIGINT, SIGTERM, SIGHUP, SIGQUIT or SIGPIPE puts the pins back and leaves the board booting its flash, unless a pin does not read back: then CRESET_B stays low, the load says so and gives the recovery below. **Any other exit leaves the pins driven** (CRESET_B low, the iCE40 held in reset, SPI lines out), because `/dev/gpiomem` has no kernel cleanup: SIGKILL, SIGSEGV/SIGBUS, SIGABRT, `abort()`, `std::terminate()`, `exit()`/`_exit()` from elsewhere. To recover: (1) put every line the load drives back to an input, which lets CRESET_B go and the board's pull-up boot the iCE40 from its flash: for `fomu_evt_header` (SS 8, SI 9, SO 10, SCK 11, /HOLD 25, CRESET 27) two commands, the bus lines first so that they are inputs before the iCE40 leaves reset: `pinctrl set 8,9,10,11,25 ip`, then `pinctrl set 27 ip` (`raspi-gpio set <n> ip` on older images, one pin at a time; with `--pins`, the pins given, then CRESET_B); (2) check CDONE is high again, `pinctrl get 17`, after which `fomu_header_id.py` (fpgas.online-test-designs) can read the flash's JEDEC ID and unique ID (it drives nothing while CDONE is low); it does not check foboot, which the fleet's verify check finds on USB after its reset; (3) if CDONE stays low, power-cycle the board (on the fleet, the operator's PoE cycle). The two commands in (1) are the advice of the fork's [`doc/vendors/lattice.rst`](https://github.com/mithro/openFPGALoader/blob/2e5bcf3b2c853de075daf4ac4cb0bb7133008779/doc/vendors/lattice.rst?plain=1#L130-L139), and the load itself prints the same when a pin does not read back: "Recover with two commands, the bus lines first" ([`src/gpiomemIce40Spi.cpp`](https://github.com/mithro/openFPGALoader/blob/2e5bcf3b2c853de075daf4ac4cb0bb7133008779/src/gpiomemIce40Spi.cpp#L248-L250)); we hold no record of a run of them. The next load refuses to start while a line is an output, and names it. The padding assumes posted register writes and is sized from cpufreq (the load stops before it drives anything if cpufreq cannot be read); the hardware trial measures the real edge spacing | `fomu_evt_header` board, `libgpiod` cable in SPI mode | | not upstream ([`feature/ice40-spi-sram`](https://github.com/mithro/openFPGALoader/tree/feature/ice40-spi-sram)) |
 | **SPI flash info and unique ID**: JEDEC id, SFDP parameters, factory unique id, machine-readable output | `--flash-info`, `--flash-info-json` | | not upstream ([`feature/flash-info`](https://github.com/mithro/openFPGALoader/tree/feature/flash-info)) |
 | **Device DNA / TraceID**: die-level identifiers | `--read-dna` (upstream) | `fpga/xilinx-dna.cfg` (upstream), `fpga/lattice-ecp5-traceid.cfg` (patch) | DNA is upstream in both; ECP5 TraceID is a patch |
 | Version strings that name this build | `--Version` prints `v<version>` ([`feature/cmake-version-override`](https://github.com/mithro/openFPGALoader/tree/feature/cmake-version-override)) | `openocd -v` prints the fpgas.online suffix | packaging glue |
-
-The spiOverJtag bridge bitstreams are upstream's, so the two openFPGALoader
-tracks ship different sets. Only the `master` track has `efinix_ti375n484`,
-`xcau10p-ffvb676`, `xcku3p-ffvb676`, `xcvu7p-flvb2104` and
-`xcvu9p-flgb2104`; only the `stable` track has `xc7a100tfgg676`. A flash
-access on a board whose part is missing from one track needs the package or
-static tarball of the other.
 
 Known limitation of the `stable` OpenOCD track: the 0.12.0 release only
 supports libgpiod 1.x, so on trixie and sid (libgpiod 2.x) and in the arm64
@@ -266,7 +259,8 @@ docker run --rm -v "$PWD:/work" -w /work -e REPO=/work alpine:3.21 \
 
 ### Following upstream
 
-`daily.yml` runs every day at 05:23 UTC and needs nobody:
+`daily.yml` is scheduled every day at 05:23 UTC (`cron: "23 5 * * *"`) and
+needs nobody:
 
 1. `fpgatools bump` moves the `master` pins to the upstream heads, the
    `stable` pins to the newest release tag and the librp1jtag and PIOLib
@@ -282,17 +276,24 @@ docker run --rm -v "$PWD:/work" -w /work -e REPO=/work alpine:3.21 \
 4. Any failure — a series that stopped applying, a build that broke — leaves
    the pins alone and opens (or updates) one issue naming what broke.
 
-So a `-git` package follows upstream master within a day, and a day when
-upstream breaks us is a red issue rather than a broken publish. When no pin
+So `openocd-fpgasonline-git` follows upstream OpenOCD's master within a day.
+`openfpgaloader-fpgasonline-git` follows the fork's `fpgas-online/master`
+within a day, and that branch moves to a newer upstream only when the fork
+is restacked (the run's bump report says how many commits behind upstream it
+is). A day when upstream breaks us is a red issue rather than a broken publish. When no pin
 moved the matrix still runs, which catches rot in the base images and
 toolchains rather than only upstream changes.
 
-**When things change.** On a day a pin moved, the packages and release
-assets change between about 05:25 and 05:50 UTC (the deb matrix takes about
-10 minutes and the static one about 4, and a bump day builds twice). On any
-other day nothing is published unless someone merges a pull request. A
-fleet-wide read that must not see a tool change mid-way should avoid
-05:20–06:00 UTC.
+**When things change.** Only the schedule is fixed: GitHub often
+starts the run hours after 05:23 UTC, and the builds take as long as they
+take (a bump day builds
+twice). On a day a pin moved, the packages and release assets change when
+the publishing runs that the daily run starts finish. On any other day
+nothing is published unless someone merges a pull request. A fleet-wide
+read that must not see a tool change mid-way should look at the day's runs
+first: [Daily upstream bump](https://github.com/fpgas-online/fpgas.online-fpga-tools/actions/workflows/daily.yml),
+then [Debian packages](https://github.com/fpgas-online/fpgas.online-fpga-tools/actions/workflows/deb.yml)
+and [Static binaries](https://github.com/fpgas-online/fpgas.online-fpga-tools/actions/workflows/static.yml).
 
 A series marked ❌ in the issue needs a rebase in a build tree, as above.
 `uv run fpgatools bump --dry-run` reproduces the report locally.
