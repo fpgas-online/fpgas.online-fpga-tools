@@ -47,8 +47,8 @@ commit = "9ea7f3d647c8ecf6b0f1424002dfc3f4504a162c"
 
 [openocd.master]
 ref = "master"
-commit = "96a125f659cf2c09a5db0457dc8eea1b626034e0"
-describe = "v0.12.0-2069-g96a125f6"
+commit = "52c635b5c99385f2672ebdeccc794c2a36b6a2c4"
+describe = "v0.12.0-2070-g52c635b5"
 date = "2026-12-31"
 
 # librp1jtag: the RP1 PIO JTAG library both tools' rp1pio drivers call.
